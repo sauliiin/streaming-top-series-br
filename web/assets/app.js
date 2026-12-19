@@ -2,11 +2,16 @@
 // No dependencies. All external text is inserted with textContent (no HTML injection).
 
 const FEEDS_BASE = (document.querySelector('meta[name="feeds-base"]')?.content || "data/").replace(/\/?$/, "/");
-const FEEDS = { filmes: `${FEEDS_BASE}movies.json`, series: `${FEEDS_BASE}series.json` };
+const FEEDS = {
+  filmes: `${FEEDS_BASE}movies.json`,
+  series: `${FEEDS_BASE}series.json`,
+  recomendados: `${FEEDS_BASE}recommendations.json`,
+};
 const PROVIDER_ORDER = ["netflix", "hbo", "prime"];
 const SKELETON_CARDS = 8;
 
 const CRITERIA = {
+  recomendados: "Filmes de 2016 em diante · nota IMDb acima de 5,0.",
   filmes:
     "Os 20 lançamentos mais recentes de cada serviço · nota IMDb ≥ 5,0 · sem comédias · data do lançamento digital no Brasil ou da estreia.",
   series:
@@ -41,13 +46,13 @@ function parseDate(iso) {
 function readHash() {
   const [path, query = ""] = location.hash.replace(/^#\/?/, "").split("?");
   const params = new URLSearchParams(query);
-  state.kind = path === "series" ? "series" : "filmes";
+  state.kind = Object.hasOwn(FEEDS, path) ? path : "filmes";
   const provider = params.get("p");
   state.provider = PROVIDER_ORDER.includes(provider) ? provider : "all";
 }
 
 function writeHash() {
-  const query = state.provider === "all" ? "" : `?p=${state.provider}`;
+  const query = state.kind === "recomendados" || state.provider === "all" ? "" : `?p=${state.provider}`;
   const next = `#/${state.kind}${query}`;
   if (location.hash !== next) history.replaceState(null, "", next);
 }
@@ -111,7 +116,9 @@ function renderCard(item, kind) {
   $(".rank", node).textContent = `#${item.rank}`;
   $(".card-title", node).textContent = item.title;
   $(".card-date", node).textContent = item.date ? dateFmt.format(parseDate(item.date)) : "";
-  $(".card-label", node).textContent = kind === "filmes" ? MOVIE_LABELS[item.label] || "" : item.label || "";
+  if (kind !== "recomendados") {
+    $(".card-label", node).textContent = kind === "filmes" ? MOVIE_LABELS[item.label] || "" : item.label || "";
+  }
 
   const score = $(".score", node);
   if (item.score === null || item.score === undefined) {
@@ -183,7 +190,13 @@ async function render() {
   panel.setAttribute("aria-labelledby", `tab-${state.kind}`);
   $$(".chip").forEach((chip) => chip.setAttribute("aria-pressed", String(chip.dataset.provider === state.provider)));
   $("#criteria").textContent = CRITERIA[state.kind];
-  document.title = `${state.kind === "filmes" ? "Filmes" : "Séries"} · Streammy`;
+  const recommendations = state.kind === "recomendados";
+  $(".chips").hidden = recommendations;
+  $("#catalog-lead").hidden = recommendations;
+  $("#recommendations-lead").hidden = !recommendations;
+  $("#hero-title").textContent = recommendations ? "Filmes recomendados" : "Top 20 do dia em cada serviço";
+  const activeTab = document.getElementById(`tab-${state.kind}`);
+  document.title = `${activeTab.textContent.trim()} · Streammy`;
 
   const requested = { ...state };
   if (!cache.has(state.kind)) renderSkeleton(panel);
@@ -192,6 +205,7 @@ async function render() {
   try {
     feed = await loadFeed(state.kind);
   } catch (error) {
+    if (requested.kind !== state.kind || requested.provider !== state.provider) return;
     console.error(error);
     panel.replaceChildren(el("p", "notice", "Não foi possível carregar o ranking agora. Tente novamente em instantes."));
     $("#updated").textContent = "Sem conexão com os dados";
@@ -203,7 +217,7 @@ async function render() {
   renderCriteria(feed);
   const sections = [...feed.providers]
     .sort((a, b) => PROVIDER_ORDER.indexOf(a.key) - PROVIDER_ORDER.indexOf(b.key))
-    .filter((section) => state.provider === "all" || section.key === state.provider);
+    .filter((section) => recommendations || state.provider === "all" || section.key === state.provider);
   panel.replaceChildren(...sections.map((section) => renderProvider(section, state.kind)));
 }
 
@@ -236,5 +250,6 @@ function bind() {
 readHash();
 bind();
 render();
-// Warm the other feed so switching tabs is instant.
-loadFeed(state.kind === "filmes" ? "series" : "filmes").catch(() => {});
+for (const kind of Object.keys(FEEDS)) {
+  if (kind !== state.kind) loadFeed(kind).catch(() => {});
+}
