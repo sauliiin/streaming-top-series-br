@@ -146,6 +146,24 @@ class TmdbShowCatalog(_TmdbBase):
 
 
 class TmdbMovieCatalog(_TmdbBase):
+    def movie_neighbours(self, tmdb_id: int) -> list[int]:
+        # Match the app's first page from each endpoint, preferring recommendations.
+        seen: set[int] = set()
+        ids = []
+        for endpoint in ("recommendations", "similar"):
+            page = self._http.get(f"/movie/{tmdb_id}/{endpoint}", {"language": self._language})
+            for item in page["results"]:
+                candidate = int(item["id"])
+                if candidate in seen:
+                    continue
+                seen.add(candidate)
+                if (item.get("poster_path") or "").strip() and item.get("media_type", "movie") == "movie":
+                    ids.append(candidate)
+        return ids
+
+    def movie_details(self, ids: list[int]) -> list[Movie]:
+        return [movie_from_details(data, "BR") for data in self._parallel(self._details, ids)]
+
     def recent_movies(self, provider: Provider, criteria: MovieCriteria, start: dt.date, end: dt.date) -> list[Movie]:
         base: dict[str, Any] = {
             "watch_region": criteria.region,

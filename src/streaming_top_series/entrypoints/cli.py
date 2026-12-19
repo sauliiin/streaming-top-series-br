@@ -1,6 +1,6 @@
 """Command-line entrypoint for local runs.
 
-streaming-top-series [--job series|movies|all] [--dry-run] [--providers netflix,hbo] [--json] [--verbose]
+streaming-top-series [--job series|movies|recommendations|all] [--dry-run] [--providers netflix,hbo] [--json]
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ from ..settings import JOBS, Settings
 from .jobs import run_jobs
 
 ATTRIBUTION = "Ratings: IMDb (with TMDB fallback). Streaming availability: JustWatch via TMDB."
-TITLES = {"series": "Series", "movies": "Movies"}
+TITLES = {"series": "Series", "movies": "Movies", "recommendations": "Recommendations"}
 
 
 def _score(row: dict[str, Any]) -> str:
@@ -42,7 +42,8 @@ def render(report: ListSyncReport) -> str:
     if report.error:
         lines.append(f"   ERROR: {report.error}")
     for p in report.providers:
-        lines.append(f"\n-- {PROVIDERS[p.provider].display_name}  [{p.status}]  window={p.window_days} days")
+        if report.job != "recommendations":
+            lines.append(f"\n-- {PROVIDERS[p.provider].display_name}  [{p.status}]  window={p.window_days} days")
         if p.error:
             lines.append(f"   ERROR: {p.error}")
         lines.extend(_row(report.job, row) for row in p.selected)

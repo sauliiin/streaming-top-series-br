@@ -15,6 +15,7 @@ from .application import (
     SiteStore,
     SnapshotStore,
 )
+from .application.recommendations import RecommendationsSyncService
 from .infrastructure.http_client import JsonHttpClient
 from .infrastructure.imdb_ratings import ImdbDatasetRatings
 from .infrastructure.mdblist_repository import (
@@ -22,6 +23,7 @@ from .infrastructure.mdblist_repository import (
     MDBLIST_MAX_RETRIES,
     MDBLIST_TIMEOUT_SECONDS,
     MdblistListRepository,
+    MdblistWatchHistory,
     MediaType,
     OfflineListRepository,
 )
@@ -44,6 +46,7 @@ class Services:
     series: SeriesListSyncService
     movies: MovieListSyncService
     site: SiteFeedPublisher | None = None
+    recommendations: RecommendationsSyncService | None = None
 
 
 def build_services(
@@ -106,6 +109,12 @@ def build_services(
     site = SiteFeedPublisher(site_store, now=lambda: dt.datetime.now(dt.UTC), log=log) if site_store else None
 
     common = {"today": today_in_brazil, "safety_min_selected": settings.safety_min_selected, "log": log}
+    movies = TmdbMovieCatalog(tmdb_http)
+    recommendations = None
+    if mdblist_http and ratings:
+        recommendations = RecommendationsSyncService(
+            MdblistWatchHistory(mdblist_http), movies, ratings, list_repository("movies"), snapshots, **common
+        )
     return Services(
         series=SeriesListSyncService(
             TmdbShowCatalog(tmdb_http),
@@ -117,7 +126,7 @@ def build_services(
             **common,
         ),
         movies=MovieListSyncService(
-            TmdbMovieCatalog(tmdb_http),
+            movies,
             list_repository("movies"),
             snapshots,
             criteria=settings.movie_criteria,
@@ -126,4 +135,5 @@ def build_services(
             **common,
         ),
         site=site,
+        recommendations=recommendations,
     )

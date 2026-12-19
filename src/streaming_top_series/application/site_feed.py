@@ -64,7 +64,11 @@ def movie_item(row: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-ITEM_MAPPERS: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {"series": series_item, "movies": movie_item}
+ITEM_MAPPERS: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
+    "series": series_item,
+    "movies": movie_item,
+    "recommendations": movie_item,
+}
 
 
 class SiteFeedPublisher:
@@ -82,7 +86,9 @@ class SiteFeedPublisher:
         for p in report.providers:
             section: dict[str, Any] = {
                 "key": p.provider,
-                "name": PROVIDERS[p.provider].display_name,
+                "name": "Filmes por nota IMDb"
+                if report.job == "recommendations"
+                else PROVIDERS[p.provider].display_name,
                 "updated": report.run_date,
                 "stale": False,
                 "window_days": p.window_days,

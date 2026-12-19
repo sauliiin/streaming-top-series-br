@@ -13,13 +13,14 @@ variable "schedules" {
   description = "Job name => EventBridge Scheduler cron, evaluated in schedule_timezone."
   type        = map(string)
   default = {
-    series = "cron(0 6 * * ? *)"
-    movies = "cron(15 6 * * ? *)"
+    series          = "cron(0 6 * * ? *)"
+    movies          = "cron(15 6 * * ? *)"
+    recommendations = "cron(30 6 * * ? *)"
   }
 
   validation {
-    condition     = alltrue([for job in keys(var.schedules) : contains(["series", "movies"], job)])
-    error_message = "Valid jobs are \"series\" and \"movies\"."
+    condition     = alltrue([for job in keys(var.schedules) : contains(["series", "movies", "recommendations"], job)])
+    error_message = "Valid jobs are series, movies and recommendations."
   }
 }
 

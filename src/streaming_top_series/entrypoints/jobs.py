@@ -21,12 +21,21 @@ def run_jobs(
     services: Services, jobs: Iterable[str], providers: tuple[Provider, ...], *, dry_run: bool, log: Logger
 ) -> JobsOutcome:
     outcome = JobsOutcome()
+    jobs = tuple(jobs)
     by_job = {"series": services.series, "movies": services.movies}
     for job in jobs:
-        report = by_job[job].run(providers, dry_run=dry_run)
+        if job == "recommendations":
+            if services.recommendations is None:
+                log("recommendations_unavailable", level="WARNING", reason="MDBList and IMDb ratings required")
+                if not dry_run or len(jobs) == 1:
+                    outcome.failures.append("recommendations:configuration")
+                continue
+            report = services.recommendations.run(dry_run=dry_run)
+        else:
+            report = by_job[job].run(providers, dry_run=dry_run)
         outcome.reports.append(report)
         outcome.failures += [f"{job}:{failure}" for failure in report.failed]
-        if services.site:
+        if services.site and not (job == "recommendations" and report.failed):
             try:
                 services.site.publish(report)
             except Exception as exc:  # noqa: BLE001 - the list sync already succeeded; report and move on

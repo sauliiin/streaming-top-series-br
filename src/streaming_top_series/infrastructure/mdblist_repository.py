@@ -50,6 +50,36 @@ def tmdb_id_of(item: dict[str, Any]) -> int | None:
         return None
 
 
+class MdblistWatchHistory:
+    def __init__(self, http: HttpClient) -> None:
+        self._http = http
+
+    def watched_titles(self) -> list[tuple[str, int]]:
+        entries: list[tuple[str, str, int]] = []
+        params: dict[str, Any] = {"limit": 1000}
+        cursors: set[str] = set()
+        while True:
+            page = self._http.get("/sync/watched", params)
+            for kind in ("movie", "show"):
+                for entry in page[kind + "s"]:
+                    tmdb_id = tmdb_id_of(entry.get(kind) or {}) or tmdb_id_of(entry) or entry.get("id")
+                    if tmdb_id:
+                        entries.append((entry.get("last_watched_at") or "", kind, int(tmdb_id)))
+            pagination = page.get("pagination") or {}
+            if not pagination.get("has_more"):
+                break
+            cursor = pagination.get("next_cursor")
+            if not cursor or cursor in cursors:
+                raise ValueError("Incomplete MDBList watched history")
+            cursors.add(cursor)
+            params = {"limit": 1000, "cursor": cursor}
+
+        entries.sort(key=lambda entry: entry[0], reverse=True)
+        if not entries:
+            raise ValueError("Empty MDBList watched history")
+        return [(kind, tmdb_id) for _, kind, tmdb_id in entries]
+
+
 class MdblistListRepository:
     def __init__(
         self,

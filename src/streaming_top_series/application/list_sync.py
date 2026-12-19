@@ -8,7 +8,7 @@ lists behave the same way.
 from __future__ import annotations
 
 import datetime as dt
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Collection, Iterable
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
@@ -52,7 +52,7 @@ class ListSyncReport:
         return asdict(self)
 
 
-class ConsolidatedListSync:
+class ListSync:
     job = "list"
 
     def __init__(
@@ -76,6 +76,31 @@ class ConsolidatedListSync:
     def list_name(self) -> str:
         return self._list_name
 
+    def _finish(self, report: ListSyncReport, desired: Collection[int], *, healthy: bool) -> ListSyncReport:
+        if not healthy:
+            report.status = "degraded"
+        try:
+            outcome = reconcile_list(
+                self._lists,
+                self._list_name,
+                desired,
+                dry_run=report.dry_run,
+                allow_removals=healthy,
+                log=self._log,
+                job=self.job,
+            )
+            report.list_id, report.list_created, report.list_url = outcome.ref.id, outcome.ref.created, outcome.ref.url
+            report.added, report.removed = outcome.added, outcome.removed
+        except Exception as exc:  # noqa: BLE001 - use-case boundary
+            report.status, report.error = "error", f"{type(exc).__name__}: {exc}"
+            self._log("list_sync_failed", level="ERROR", job=self.job, error=report.error)
+
+        save_snapshot(self._snapshots, f"{self.job}/{report.run_date}.json", report.to_dict(), self._log)
+        self._log("run_finished", job=self.job, dry_run=report.dry_run, items=len(desired), failed=report.failed)
+        return report
+
+
+class ConsolidatedListSync(ListSync):
     def _select(self, provider: Provider, today: dt.date, entry: ProviderSelection) -> list[int]:
         """Fill `entry` with the provider's ranked rows and return its TMDB ids in rank order."""
         raise NotImplementedError
@@ -97,24 +122,4 @@ class ConsolidatedListSync:
         # Removals are only safe when every provider answered with a sane amount of titles;
         # otherwise an outage would evict that provider's titles from the shared list.
         healthy = not report.failed and all(len(p.selected) >= self._safety_min_selected for p in report.providers)
-        if not healthy:
-            report.status = "degraded"
-        try:
-            outcome = reconcile_list(
-                self._lists,
-                self._list_name,
-                desired,
-                dry_run=dry_run,
-                allow_removals=healthy,
-                log=self._log,
-                job=self.job,
-            )
-            report.list_id, report.list_created, report.list_url = outcome.ref.id, outcome.ref.created, outcome.ref.url
-            report.added, report.removed = outcome.added, outcome.removed
-        except Exception as exc:  # noqa: BLE001 - use-case boundary
-            report.status, report.error = "error", f"{type(exc).__name__}: {exc}"
-            self._log("list_sync_failed", level="ERROR", job=self.job, error=report.error)
-
-        save_snapshot(self._snapshots, f"{self.job}/{report.run_date}.json", report.to_dict(), self._log)
-        self._log("run_finished", job=self.job, dry_run=dry_run, items=len(desired), failed=report.failed)
-        return report
+        return self._finish(report, desired, healthy=healthy)

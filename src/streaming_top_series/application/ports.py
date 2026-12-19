@@ -33,6 +33,18 @@ class MovieCatalog(Protocol):
     ) -> list[Movie]: ...
 
 
+class WatchHistory(Protocol):
+    def watched_titles(self) -> list[tuple[str, int]]:
+        """Movie and show TMDB IDs, most recently watched first."""
+        ...
+
+
+class RecommendationCatalog(Protocol):
+    def movie_neighbours(self, tmdb_id: int) -> list[int]: ...
+
+    def movie_details(self, ids: list[int]) -> list[Movie]: ...
+
+
 class RatingsProvider(Protocol):
     def lookup(self, imdb_ids: Iterable[str]) -> dict[str, tuple[float, int]]:
         """Return {imdb_id: (average_rating, votes)} for the ids that have a rating."""

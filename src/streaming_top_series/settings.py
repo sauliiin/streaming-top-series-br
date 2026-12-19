@@ -13,7 +13,7 @@ from .domain import PROVIDERS, MovieCriteria, Provider, SelectionCriteria
 
 # Brazil abolished daylight saving time in 2019; a fixed UTC-3 offset avoids depending on tzdata.
 BRASILIA_TZ = dt.timezone(dt.timedelta(hours=-3), "BRT")
-JOBS = ("series", "movies")
+JOBS = ("series", "movies", "recommendations")
 
 
 def _as_bool(value: str | None, default: bool = False) -> bool:

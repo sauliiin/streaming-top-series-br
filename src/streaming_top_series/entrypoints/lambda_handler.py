@@ -1,6 +1,6 @@
 """AWS Lambda entrypoint, invoked daily by EventBridge Scheduler (one schedule per job).
 
-Optional event payload: {"job": "series" | "movies" | "all", "dry_run": true, "providers": ["netflix"]}
+Optional payload: {"job": "series" | "movies" | "recommendations" | "all", "dry_run": true, "providers": ["netflix"]}
 After each job the website feed (data/<job>.json) is refreshed.
 If anything fails the invocation raises, which feeds the Errors metric and its alarm.
 """
