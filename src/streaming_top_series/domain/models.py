@@ -67,6 +67,7 @@ class Show:
     imdb_rating: float | None = None
     imdb_votes: int = 0
     catalog_date: dt.date | None = None
+    details: TitleDetails | None = None
 
     @property
     def recent_date(self) -> dt.date | None:
@@ -82,10 +83,19 @@ class CastMember:
     name: str
     character: str
     profile_path: str | None
+    tmdb_id: int | None = None
 
 
 @dataclass(frozen=True)
-class MovieDetails:
+class Review:
+    author: str
+    content: str
+    rating: float | None
+    provider: str
+
+
+@dataclass(frozen=True)
+class TitleDetails:
     overview: str
     backdrop_path: str | None
     runtime: int | None
@@ -95,6 +105,11 @@ class MovieDetails:
     studios: tuple[str, ...]
     cast: tuple[CastMember, ...]
     youtube_trailer: str | None
+    release_date: str | None
+    seasons: int | None
+    logo_path: str | None
+    tmdb_score: float | None
+    reviews: tuple[Review, ...]
 
 
 @dataclass(frozen=True)
@@ -111,7 +126,7 @@ class Movie:
     imdb_rating: float | None = None
     imdb_votes: int = 0
     catalog_date: dt.date | None = None
-    details: MovieDetails | None = None
+    details: TitleDetails | None = None
 
     @property
     def rating(self) -> Rating | None:

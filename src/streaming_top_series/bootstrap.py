@@ -29,6 +29,7 @@ from .infrastructure.mdblist_repository import (
     OfflineListRepository,
 )
 from .infrastructure.secrets import resolve_secrets
+from .infrastructure.site_details import IMDB_SUGGESTIONS, WIKIDATA, SiteDetails
 from .infrastructure.site_stores import LocalSiteStore, S3SiteStore
 from .infrastructure.snapshot_stores import LocalSnapshotStore, NullSnapshotStore, S3SnapshotStore
 from .infrastructure.tmdb_catalog import TMDB_BASE_URL, TmdbMovieCatalog, TmdbShowCatalog
@@ -107,7 +108,18 @@ def build_services(
         site_store = S3SiteStore(settings.site_bucket)
     elif settings.site_dir:
         site_store = LocalSiteStore(settings.site_dir)
-    site = SiteFeedPublisher(site_store, now=lambda: dt.datetime.now(dt.UTC), log=log) if site_store else None
+    site = None
+    if site_store:
+        wiki = JsonHttpClient(
+            WIKIDATA,
+            timeout=6,
+            max_retries=0,
+            headers={"User-Agent": "Streammy/1.0 (https://sauliiin.github.io/streaming-top-series-br/)"},
+        )
+        details = SiteDetails(
+            JsonHttpClient(IMDB_SUGGESTIONS, timeout=4, max_retries=0), mdblist_http, log, wikidata=wiki
+        )
+        site = SiteFeedPublisher(site_store, now=lambda: dt.datetime.now(dt.UTC), log=log, enrich=details.enrich)
 
     common = {"today": today_in_brazil, "safety_min_selected": settings.safety_min_selected, "log": log}
     apple_releases = JustWatchAppleReleases(JsonHttpClient(JUSTWATCH_BASE_URL, observer=observe))

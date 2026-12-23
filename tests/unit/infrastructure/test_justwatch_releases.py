@@ -13,27 +13,26 @@ def page(edges, cursor=None):
     return {"edges": edges, "pageInfo": {"hasNextPage": cursor is not None, "endCursor": cursor}}
 
 
-def title(tmdb_id, *, show=False, available=True):
-    node = {"content": {"externalIds": {"tmdbId": str(tmdb_id)}}}
-    if show:
-        node = {"show": node}
-    return {"node": {**node, "offers": [{"monetizationType": "FLATRATE"}] if available else []}}
-
-
-def bucket(date, *titles, cursor=None):
-    return {"key": {"date": date}, "node": page(list(titles), cursor)}
+def title(tmdb_id, *dates):
+    return {
+        "node": {
+            "content": {"externalIds": {"tmdbId": str(tmdb_id)}},
+            "offers": [{"dateCreated": date} for date in dates],
+        }
+    }
 
 
 class JustWatchReleasesTest(unittest.TestCase):
     def test_apple_catalog_dates_reach_both_feeds(self):
-        def timeline(payload):
+        def catalog(payload):
             if payload["variables"]["type"] == "MOVIE":
-                edges = [bucket("2026-11-16", title(1), title(2, available=False))]
+                edges = [title(1, "2026-11-16"), title(2)]
             else:
-                edges = [bucket("2026-11-15", title(3, show=True))]
-            return {"data": {"newTitleBuckets": page(edges)}}
+                self.assertEqual(payload["variables"]["type"], "SHOW")
+                edges = [title(3, "2026-11-15")]
+            return {"data": {"popularTitles": page(edges)}}
 
-        justwatch = FakeHttp({("POST", "/graphql"): timeline})
+        justwatch = FakeHttp({("POST", "/graphql"): catalog})
         releases = JustWatchAppleReleases(justwatch)
         tmdb = FakeHttp(
             {
@@ -58,16 +57,30 @@ class JustWatchReleasesTest(unittest.TestCase):
         self.assertEqual([call[1] for call in tmdb.calls], ["/movie/1", "/tv/3"])
         self.assertEqual(len(justwatch.calls), 2)
 
-    def test_paginates_dates_and_titles_and_keeps_most_recent_catalog_date(self):
-        def timeline(payload):
-            after = payload["variables"]["after"]
-            if after == "titles":
-                return {"data": {"newTitles": page([title(2)])}}
-            if after == "dates":
-                return {"data": {"newTitleBuckets": page([bucket("2026-11-15", title(1), title(3))])}}
-            return {"data": {"newTitleBuckets": page([bucket("2026-11-16", title(1), cursor="titles")], "dates")}}
+    def test_full_catalog_is_cached_when_window_widens_and_future_offers_are_ignored(self):
+        def catalog(payload):
+            edges = [title(1, "2026-11-15"), title(3, "2026-06-10")]
+            if payload["variables"]["after"]:
+                return {"data": {"popularTitles": page(edges)}}
+            edges = [title(1, "2026-11-15", "2026-11-16"), title(2, "2026-11-16"), title(4, "2027-01-01")]
+            return {"data": {"popularTitles": page(edges, "more")}}
 
-        releases = JustWatchAppleReleases(FakeHttp({("POST", "/graphql"): timeline}))
+        http = FakeHttp({("POST", "/graphql"): catalog})
+        releases = JustWatchAppleReleases(http)
         yesterday = TODAY - dt.timedelta(days=1)
         self.assertEqual(releases.recent("movie", "BR", yesterday, TODAY), {1: yesterday, 2: yesterday})
-        self.assertEqual(len(releases.recent("movie", "BR", yesterday - dt.timedelta(days=1), TODAY)), 3)
+        self.assertEqual(len(releases.recent("movie", "BR", TODAY - dt.timedelta(days=180), TODAY)), 3)
+        self.assertEqual(len(http.calls), 2)
+
+    def test_fills_twenty_after_exclusions_including_older_arrivals(self):
+        edges = [title(i, "2026-11-16") for i in range(20)] + [title(20, "2025-10-01"), title(21, "2025-09-01")]
+        http = FakeHttp({("POST", "/graphql"): {"data": {"popularTitles": page(edges)}}})
+        tmdb = FakeHttp(
+            {("GET", f"/movie/{i}"): {"id": i, "title": str(i), "vote_average": 3 if i == 1 else 8} for i in range(22)}
+        )
+        catalog = TmdbMovieCatalog(tmdb, apple_releases=JustWatchAppleReleases(http))
+        report = movie_service(catalog).run([PROVIDERS["apple"]], dry_run=True)
+        rows = report.providers[0].selected
+        self.assertEqual(len(rows), 20)
+        self.assertEqual(rows[-1]["tmdb_id"], 20)
+        self.assertEqual(len(http.calls), 1)

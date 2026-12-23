@@ -1,43 +1,34 @@
-"""Catalog dates from the public JustWatch Apple TV release timeline."""
+"""Catalog dates for the active Brazilian Apple TV subscription offers."""
 
 from __future__ import annotations
 
 import datetime as dt
-from collections.abc import Iterator
-from typing import Any, Literal
+from typing import Literal
 
 from .http_client import JsonHttpClient
 
 JUSTWATCH_BASE_URL = "https://apis.justwatch.com"
 type MediaKind = Literal["movie", "tv"]
 
-# atp is the subscription. The Apple TV Store catalog uses a different package.
-_FILTER = 'filter: {packages: ["atp"], monetizationTypes: [FLATRATE], objectTypes: [$type]}'
-_OFFER_FIELDS = """
+# The "new titles" timeline stops after about three months, even when more
+# dates exist. Page through the entire subscription (atp, not the rental store)
+# and rank by offer date locally, independently of JustWatch's popularity sort.
+_FIELDS = """
+    content(country: $country, language: pt) { externalIds { tmdbId } }
     offers(country: $country, platform: WEB, filter: {packages: ["atp"], monetizationTypes: [FLATRATE]}) {
-        monetizationType
+        dateCreated
     }
 """
-_CONTENT_FIELDS = "content(country: $country, language: pt) { externalIds { tmdbId } }"
-_TITLES = f"""
-    pageInfo {{ endCursor hasNextPage }}
-    edges {{ node {{
-        ... on Movie {{ {_CONTENT_FIELDS} {_OFFER_FIELDS} }}
-        ... on Season {{ show {{ {_CONTENT_FIELDS} }} {_OFFER_FIELDS} }}
-    }} }}
-"""
-_BUCKETS_QUERY = f"""
-    query AppleReleases($country: Country!, $type: ObjectType!, $after: String!) {{
-        newTitleBuckets(country: $country, first: 16, bucketSize: 20, after: $after,
-                        groupBy: DATE_PACKAGE, pageType: NEW, {_FILTER}) {{
+_CATALOG_QUERY = f"""
+    query AppleCatalog($country: Country!, $type: ObjectType!, $after: String!) {{
+        popularTitles(country: $country, first: 80, after: $after,
+            filter: {{packages: ["atp"], monetizationTypes: [FLATRATE], objectTypes: [$type]}}) {{
             pageInfo {{ endCursor hasNextPage }}
-            edges {{ key {{ ... on DatePackageAggregationKey {{ date }} }} node {{ {_TITLES} }} }}
+            edges {{ node {{
+                ... on Movie {{ {_FIELDS} }}
+                ... on Show {{ {_FIELDS} }}
+            }} }}
         }}
-    }}
-"""
-_TITLES_QUERY = f"""
-    query AppleReleasesOnDate($country: Country!, $type: ObjectType!, $date: Date!, $after: String!) {{
-        newTitles(country: $country, date: $date, first: 20, after: $after, pageType: NEW, {_FILTER}) {{ {_TITLES} }}
     }}
 """
 
@@ -50,45 +41,37 @@ class JustWatchAppleReleases:
     def recent(self, kind: MediaKind, region: str, start: dt.date, end: dt.date) -> dict[int, dt.date]:
         key = (kind, region, end)
         if key not in self._cache:
-            self._cache[key] = self._timeline(kind, region, end)
+            self._cache[key] = self._catalog(kind, region, end)
         return {tmdb_id: date for tmdb_id, date in self._cache[key].items() if date >= start}
 
-    def _timeline(self, kind: MediaKind, region: str, end: dt.date) -> dict[int, dt.date]:
-        variables = {"country": region, "type": "MOVIE" if kind == "movie" else "SHOW_SEASON"}
+    def _catalog(self, kind: MediaKind, region: str, end: dt.date) -> dict[int, dt.date]:
+        variables = {"country": region, "type": "MOVIE" if kind == "movie" else "SHOW", "after": ""}
         dates: dict[int, dt.date] = {}
-        for bucket in self._edges("newTitleBuckets", _BUCKETS_QUERY, variables):
-            date = dt.date.fromisoformat(bucket["key"]["date"])
-            if date > end:
-                continue
-            for edge in self._edges(
-                "newTitles", _TITLES_QUERY, {**variables, "date": date.isoformat()}, bucket["node"]
-            ):
-                node = edge["node"]
-                if not node["offers"]:
-                    continue
-                title = node if kind == "movie" else node["show"]
-                tmdb_id = (title["content"]["externalIds"] or {}).get("tmdbId")
-                if tmdb_id:
-                    key = int(tmdb_id)
-                    dates[key] = max(date, dates.get(key, date))
-        return dates
-
-    def _edges(
-        self, field: str, query: str, variables: dict[str, str], page: dict[str, Any] | None = None
-    ) -> Iterator[dict[str, Any]]:
-        cursor = ""
+        seen: set[str] = set()
         while True:
-            if page is None:
-                response = self._http.post("/graphql", {"query": query, "variables": {**variables, "after": cursor}})
-                data = response.get("data") if isinstance(response, dict) else None
-                if not data or response.get("errors"):
-                    raise RuntimeError("The JustWatch Apple TV timeline returned no usable data")
-                page = data[field]
-            yield from page["edges"]
+            response = self._http.post("/graphql", {"query": _CATALOG_QUERY, "variables": variables.copy()})
+            data = response.get("data") if isinstance(response, dict) else None
+            if not data or response.get("errors"):
+                raise RuntimeError("JustWatch returned no usable Apple TV catalog")
+            page = data["popularTitles"]
+            for edge in page["edges"]:
+                node = edge["node"]
+                tmdb_id = (node["content"]["externalIds"] or {}).get("tmdbId")
+                if not tmdb_id:
+                    continue
+                # SD, HD and UHD can each have a separate offer.
+                for offer in node["offers"]:
+                    if not offer.get("dateCreated"):
+                        continue
+                    date = dt.date.fromisoformat(offer["dateCreated"])
+                    if date <= end:
+                        key = int(tmdb_id)
+                        dates[key] = max(date, dates.get(key, date))
             info = page["pageInfo"]
             if not info["hasNextPage"]:
-                return
-            next_cursor = info["endCursor"]
-            if not next_cursor or next_cursor == cursor:
-                raise RuntimeError("The JustWatch Apple TV timeline returned an invalid cursor")
-            cursor, page = next_cursor, None
+                return dates
+            cursor = info["endCursor"]
+            if not cursor or cursor in seen:
+                raise RuntimeError("JustWatch returned an invalid Apple TV cursor")
+            variables["after"] = cursor
+            seen.add(cursor)

@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 # Feeds change once a day; a short TTL keeps CloudFront and browsers fresh without invalidations.
-FEED_CACHE_CONTROL = "public, max-age=300, stale-while-revalidate=3600"
+FEED_CACHE_CONTROL = "public, max-age=60, must-revalidate"
 
 
 def _encode(document: dict[str, Any]) -> bytes:

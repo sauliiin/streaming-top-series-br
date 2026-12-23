@@ -26,6 +26,7 @@ def series_row(rank: int, show: Show) -> dict[str, Any]:
         "imdb_id": show.imdb_id,
         "poster_path": show.poster_path,
         "name": show.name,
+        "details": dataclasses.asdict(show.details) if show.details else None,
         **rating_fields(show.rating),
         "episode": episode.code if episode else None,
         "episode_date": episode.air_date.isoformat() if episode else None,

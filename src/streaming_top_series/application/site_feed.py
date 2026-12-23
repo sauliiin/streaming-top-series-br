@@ -39,6 +39,7 @@ def series_item(row: dict[str, Any]) -> dict[str, Any]:
         "rank": row["rank"],
         "tmdb_id": row["tmdb_id"],
         "title": row["name"],
+        "details": row.get("details"),
         "poster": _poster(row),
         "score": row["score"],
         "score_source": row["score_source"],
@@ -75,7 +76,15 @@ ITEM_MAPPERS: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
 
 
 class SiteFeedPublisher:
-    def __init__(self, store: SiteStore, *, now: Callable[[], dt.datetime], log: Logger = null_logger) -> None:
+    def __init__(
+        self,
+        store: SiteStore,
+        *,
+        now: Callable[[], dt.datetime],
+        log: Logger = null_logger,
+        enrich: Callable[[str, list[dict[str, Any]]], None] | None = None,
+    ) -> None:
+        self._enrich = enrich
         self._store = store
         self._now = now
         self._log = log
@@ -101,6 +110,10 @@ class SiteFeedPublisher:
                 section = {**previous[p.provider], "stale": True}
                 self._log("site_section_kept", level="WARNING", feed=name, provider=p.provider)
             providers.append(section)
+
+        if self._enrich:
+            items = [item for section in providers if not section["stale"] for item in section["items"]]
+            self._enrich("show" if report.job == "series" else "movie", items)
 
         document = {
             "schema": FEED_SCHEMA,

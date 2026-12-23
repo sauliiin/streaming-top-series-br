@@ -54,7 +54,11 @@ class MovieListSyncService(ConsolidatedListSync):
     def _select(self, provider: Provider, today: dt.date, entry: ProviderSelection) -> None:
         selection: Selection[Movie] = Selection(selected=(), rejected=())
         start = today
-        for days in self._criteria.window_steps_days:
+        windows = self._criteria.window_steps_days
+        # A year of Apple TV arrivals can still be short of 20 after the genre and score filters.
+        if provider.key == "apple" and windows and windows[-1] < 730:
+            windows = (*windows, 730)
+        for days in windows:
             start = today - dt.timedelta(days=days)
             movies = with_imdb_ratings(
                 self._catalog.recent_movies(provider, self._criteria, start, today), self._ratings

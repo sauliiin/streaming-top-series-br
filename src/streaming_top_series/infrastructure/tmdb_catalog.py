@@ -21,7 +21,7 @@ from dataclasses import replace
 from typing import Any, Protocol
 
 from ..domain import Episode, Movie, MovieCriteria, Provider, SelectionCriteria, Show, matches_excluded_term
-from ..domain.models import CastMember, MovieDetails
+from ..domain.models import CastMember, Review, TitleDetails
 from .http_client import HttpError
 from .justwatch_releases import JustWatchAppleReleases, MediaKind
 
@@ -48,6 +48,8 @@ def show_from_details(data: dict[str, Any]) -> Show:
         if air_date
         else None
     )
+    ratings = (data.get("content_ratings") or {}).get("results") or []
+    certification = next((r["rating"] for r in ratings if r.get("iso_3166_1") == "BR" and r.get("rating")), None)
     return Show(
         tmdb_id=int(data["id"]),
         name=data.get("name") or data.get("original_name") or "",
@@ -60,6 +62,7 @@ def show_from_details(data: dict[str, Any]) -> Show:
         status=data.get("status") or "",
         imdb_id=(data.get("external_ids") or {}).get("imdb_id") or None,
         poster_path=data.get("poster_path") or None,
+        details=_title_details(data, certification),
     )
 
 
@@ -85,31 +88,70 @@ def movie_from_details(data: dict[str, Any], region: str) -> Movie:
         digital_release_date=max(digital_dates) if digital_dates else None,
         imdb_id=data.get("imdb_id") or None,
         poster_path=data.get("poster_path") or None,
-        details=_movie_details(data, regional_releases),
+        details=_title_details(
+            data, next((r["certification"] for r in regional_releases if r.get("certification")), None)
+        ),
     )
 
 
-def _movie_details(data: dict[str, Any], regional_releases: list[dict[str, Any]]) -> MovieDetails:
-    credits = data.get("credits") or {}
+def _title_details(data: dict[str, Any], certification: str | None) -> TitleDetails:
+    credits = data.get("aggregate_credits") or data.get("credits") or {}
+    logos = (data.get("images") or {}).get("logos") or []
+    logo = next(
+        (
+            image["file_path"]
+            for lang in ("pt", "en", None)
+            for image in logos
+            if image.get("iso_639_1") == lang and image.get("file_path")
+        ),
+        None,
+    )
+    reviews = []
+    for row in (data.get("reviews") or {}).get("results") or []:
+        author = row.get("author_details") or {}
+        if content := (row.get("content") or "").strip():
+            reviews.append(
+                Review(row.get("author") or author.get("username") or "Anônimo", content, author.get("rating"), "TMDB")
+            )
+    runtimes = data.get("episode_run_time") or []
+    directors = [
+        person["name"]
+        for person in credits.get("crew") or []
+        if person.get("name")
+        and (person.get("job") == "Director" or any(job.get("job") == "Director" for job in person.get("jobs") or []))
+    ]
     trailers: list[dict[str, Any]] = [
         video
         for video in (data.get("videos") or {}).get("results") or []
-        if video.get("site") == "YouTube" and video.get("type") == "Trailer" and video.get("key")
+        if video.get("site") == "YouTube" and video.get("type") in ("Trailer", "Teaser") and video.get("key")
     ]
-    trailer = max(trailers, key=lambda v: (bool(v.get("official")), v.get("iso_639_1") == "pt"), default={})
-    return MovieDetails(
+    trailer = max(
+        trailers,
+        key=lambda v: (v.get("type") == "Trailer", bool(v.get("official")), v.get("iso_639_1") == "pt"),
+        default={},
+    )
+    return TitleDetails(
+        logo_path=logo,
+        release_date=data.get("release_date") or data.get("first_air_date") or None,
+        seasons=data.get("number_of_seasons"),
+        tmdb_score=data.get("vote_average") or None,
+        reviews=tuple(reviews[:10]),
         overview=data.get("overview") or "",
         backdrop_path=data.get("backdrop_path") or None,
-        runtime=data.get("runtime") or None,
-        certification=next((r["certification"] for r in regional_releases if r.get("certification")), None),
+        runtime=data.get("runtime") or (runtimes[0] if runtimes else None),
+        certification=certification,
         genres=tuple(g["name"] for g in data.get("genres") or [] if g.get("name")),
-        directors=tuple(
-            dict.fromkeys(p["name"] for p in credits.get("crew") or [] if p.get("job") == "Director" and p.get("name"))
-        ),
-        studios=tuple(studio["name"] for studio in data.get("production_companies") or [] if studio.get("name")),
+        directors=tuple(dict.fromkeys(directors))[:3],
+        studios=tuple(studio["name"] for studio in data.get("production_companies") or [] if studio.get("name"))[:4],
         cast=tuple(
-            CastMember(member["name"], member.get("character") or "", member.get("profile_path"))
-            for member in (credits.get("cast") or [])[:8]
+            CastMember(
+                member["name"],
+                member.get("character")
+                or next((r["character"] for r in member.get("roles") or [] if r.get("character")), ""),
+                member.get("profile_path"),
+                member.get("id"),
+            )
+            for member in (credits.get("cast") or [])[:24]
             if member.get("name")
         ),
         youtube_trailer=trailer.get("key"),
@@ -135,11 +177,27 @@ class _TmdbBase:
         self._details_cache: dict[str, Any] = {}
         self._lock = threading.Lock()
 
-    def _cached_get(self, path: str, params: dict[str, Any]) -> Any:
+    def _cached_get(self, path: str, append: str) -> Any:
         with self._lock:
             if path in self._details_cache:
                 return self._details_cache[path]
-        data = self._http.get(path, params)
+        data = self._http.get(
+            path,
+            {
+                "language": self._language,
+                "append_to_response": f"{append},videos,images,reviews",
+                "include_video_language": "pt,en,null",
+                "include_image_language": "pt,en,null",
+            },
+        )
+        # Do not retain entire image galleries or thousands of series guest stars
+        # in Lambda memory while the discovery window grows.
+        if data:
+            images = data.get("images") or {}
+            data["images"] = {"logos": images.get("logos")}
+            credits = data.get("aggregate_credits") or data.get("credits")
+            if credits:
+                credits["cast"] = (credits.get("cast") or [])[:24]
         with self._lock:
             self._details_cache[path] = data
         return data
@@ -214,7 +272,7 @@ class TmdbShowCatalog(_TmdbBase):
         return [show_from_details(d) for d in details if d]
 
     def _details(self, tmdb_id: int) -> Any:
-        return self._cached_get(f"/tv/{tmdb_id}", {"language": self._language, "append_to_response": "external_ids"})
+        return self._cached_get(f"/tv/{tmdb_id}", "external_ids,content_ratings,aggregate_credits")
 
 
 class TmdbMovieCatalog(_TmdbBase):
@@ -276,11 +334,4 @@ class TmdbMovieCatalog(_TmdbBase):
         return [movie_from_details(d, criteria.region) for d in details if d]
 
     def _details(self, tmdb_id: int) -> Any:
-        return self._cached_get(
-            f"/movie/{tmdb_id}",
-            {
-                "language": self._language,
-                "append_to_response": "release_dates,credits,videos",
-                "include_video_language": "pt,en,null",
-            },
-        )
+        return self._cached_get(f"/movie/{tmdb_id}", "release_dates,credits")
