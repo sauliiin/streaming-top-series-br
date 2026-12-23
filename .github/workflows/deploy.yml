@@ -28,6 +28,7 @@ jobs:
       TF_IN_AUTOMATION: "true"
       TF_VAR_aws_region: ${{ vars.AWS_REGION }}
       TF_VAR_alert_email: ${{ secrets.ALERT_EMAIL }}
+      TF_VAR_trakt_client_id: ${{ secrets.TRAKT_CLIENT_ID }}
     steps:
       - uses: actions/checkout@v4
 

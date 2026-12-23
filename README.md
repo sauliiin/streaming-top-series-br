@@ -33,6 +33,7 @@ flowchart LR
     L -->|discover + details| T[(TMDB API<br/>JustWatch data)]
     L -->|Apple TV catalog dates| J[(JustWatch subscription catalog)]
     L -->|title.ratings.tsv.gz| I[(IMDb datasets)]
+    L -->|Public title comments| TKT[(Trakt)]
     L -->|diff: add / remove| M[(MDBList API<br/>StreammySeries +<br/>StreammyMovies)]
     L -->|daily snapshot| B[(S3<br/>audit trail)]
     L -->|data/*.json| W[(S3 feeds bucket)]
@@ -69,11 +70,19 @@ For each provider the job:
 
 ## Title details
 
-The daily job adds cast and artwork from TMDB, ratings and reviews from MDBList and TMDB,
+The daily job adds cast and artwork from TMDB, ratings from several sources,
 and Wikipedia links matched by TMDB person ID through Wikidata. A title opens in a dialog
 on all three tabs. The single trailer link opens a matching IMDb trailer when the IMDb
 suggestion result identifies one. Otherwise it opens the YouTube trailer supplied by TMDB
 or, if that is missing, a YouTube search for the title and year.
+
+With `TRAKT_CLIENT_ID` configured, the job fetches the 40 most liked public comments for each
+selected title from [Trakt](https://developer.trakt.tv/?section=reference) and displays up
+to 10 alongside TMDB reviews. Each source falls back to its MDBList mirror if no usable
+reviews remain. The site displays up to 12 distinct reviews, excluding marked spoilers
+and comments shorter than 15 words. The `via` field records which service returned each review.
+
+Streammy uses Trakt but is not endorsed or certified by Trakt.
 
 ## Engineering highlights
 
@@ -91,9 +100,9 @@ or, if that is missing, a YouTube search for the title and year.
   See [ADR 0005](docs/adr/0005-imdb-ratings.md).
 - **Zero runtime dependencies**: standard library only (plus `boto3`, bundled with Lambda). The
   deployment artefact is the source tree, with no layers and no supply-chain surface.
-- **Security**: secrets live in SSM Parameter Store and never enter the Terraform state;
-  least-privilege IAM; API keys are never logged or included in exceptions (covered by tests);
-  CI/CD authenticates with **GitHub OIDC** and has no long-lived AWS keys.
+- **Security** — TMDB and MDBList keys live in SSM Parameter Store. The Trakt application ID
+  is a sensitive input in encrypted Terraform state. The Lambda role has limited permissions
+  and CI/CD authenticates with **GitHub OIDC** without long-lived AWS keys.
 - **Observability**: structured JSON logs (CloudWatch Logs Insights-ready), alarms for errors,
   a *dead man's switch* for missed runs, and a DLQ for exhausted retries.
 - **Zero-build frontend**: semantic HTML, modern CSS (light and dark themes, responsive grid, snap
@@ -112,7 +121,7 @@ or, if that is missing, a YouTube search for the title and year.
 ├── src/streaming_top_series/
 │   ├── domain/            # entities, ratings, selection rules, diff (pure, no I/O)
 │   ├── application/       # ports + series and movie sync use cases
-│   ├── infrastructure/    # TMDB, IMDb, MDBList, S3, SSM and HTTP adapters
+│   ├── infrastructure/    # TMDB, IMDb, Trakt, MDBList, S3, SSM and HTTP adapters
 │   ├── entrypoints/       # AWS Lambda handler and CLI
 │   ├── bootstrap.py       # composition root
 │   └── settings.py        # 12-factor settings

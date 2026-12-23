@@ -131,6 +131,7 @@ function reviewHeader(review) {
   if (Number.isFinite(review.rating)) header.append(element("span", `★ ${decimal(review.rating)}`, "review-score"));
   const source = element("span", review.provider, "review-source");
   source.dataset.source = review.provider;
+  if (review.via === "MDBList") source.title = `${review.provider} via MDBList`;
   header.append(source);
   return header;
 }

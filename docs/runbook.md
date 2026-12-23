@@ -40,8 +40,20 @@ on their next cold start.
 | Variable | `AWS_DEPLOY_ROLE_ARN` | bootstrap output `deploy_role_arn` |
 | Variable | `TF_STATE_BUCKET` | bootstrap output `state_bucket` |
 | Secret | `ALERT_EMAIL` | address that receives alarms (optional) |
+| Secret | `TRAKT_CLIENT_ID` | application ID for direct public reviews (optional) |
 | Variable | `FEEDS_BASE_URL` | Terraform output `feeds_base_url` (enables the Pages workflow) |
 | Environment | `production` | add required reviewers to gate deployments if desired |
+
+For direct reviews, set the Trakt application ID in the GitHub `production` environment and
+run **Deploy**. Only the Client ID is needed. The workflow passes it to the Lambda environment
+as a sensitive Terraform input, so the identifier is in the encrypted state. To keep it out
+of state, omit that input and set `app_env.TRAKT_CLIENT_ID_PARAM` to a SecureString path under
+the project's SSM prefix. The site works without a Trakt ID using TMDB and MDBList.
+
+Check the `trakt_comments` log event for the number of titles with eligible comments.
+For a public check, look for `"via":"Trakt"` in the website JSON. If Trakt rejects a key
+or rate limits requests, the job stops new Trakt calls for that invocation and uses the
+fallback. Check `trakt_comments_failed` for the status code.
 
 ### 1.4 First deployment
 

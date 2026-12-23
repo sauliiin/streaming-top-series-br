@@ -53,6 +53,8 @@ class SiteDetailsTest(unittest.TestCase):
             self.assertEqual(row["details"]["youtube_trailer"], "z2GG7kWp5P8")
 
     def test_combines_local_reviews_and_trakt_once_without_exposing_private_data(self):
+        local = "A fotografia e a trilha sonora deixam cada momento de tensão mais intenso nesta série."
+        extra = "Gostei das atuações do elenco e da direção de arte durante toda a primeira temporada."
         mdblist = FakeHttp(
             {
                 ("POST", "/tmdb/show"): [
@@ -60,8 +62,8 @@ class SiteDetailsTest(unittest.TestCase):
                         "ids": {"tmdb": 7},
                         "ratings": [{"source": "tomatoes", "value": 87}],
                         "reviews": [
-                            {"provider_id": 2, "content": "Resenha"},
-                            {"provider_id": 1, "content": "Outra", "author": "Ana", "rating": 9},
+                            {"provider_id": 2, "content": local},
+                            {"provider_id": 1, "content": extra, "author": "Ana", "rating": 9},
                             {"provider_id": 1, "content": "[spoiler]"},
                         ],
                         "watchlist": True,
@@ -70,12 +72,12 @@ class SiteDetailsTest(unittest.TestCase):
             }
         )
         row = item()
-        row["details"]["reviews"] = [{"provider": "TMDB", "content": "Resenha"}]
+        row["details"]["reviews"] = [{"provider": "TMDB", "content": local}]
         SiteDetails(FakeHttp({}), mdblist).enrich("show", [row])
         self.assertEqual(mdblist.calls[0][2]["append_to_response"], ["review"])
         self.assertEqual(row["details"]["ratings"], {"tomatoes": 87})
         self.assertNotIn("watchlist", row["details"])
-        self.assertEqual([r["provider"] for r in row["details"]["reviews"]], ["TMDB", "Trakt"])
+        self.assertEqual([r["provider"] for r in row["details"]["reviews"]], ["Trakt", "TMDB"])
 
     def test_series_details_include_localized_logo_roles_and_reviews(self):
         show = show_from_details(

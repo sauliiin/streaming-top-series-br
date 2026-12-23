@@ -28,6 +28,7 @@ from .infrastructure.mdblist_repository import (
     MediaType,
     OfflineListRepository,
 )
+from .infrastructure.reviews import TRAKT_BASE_URL, TraktReviews
 from .infrastructure.secrets import resolve_secrets
 from .infrastructure.site_details import IMDB_SUGGESTIONS, WIKIDATA, SiteDetails
 from .infrastructure.site_stores import LocalSiteStore, S3SiteStore
@@ -36,7 +37,7 @@ from .infrastructure.tmdb_catalog import TMDB_BASE_URL, TmdbMovieCatalog, TmdbSh
 from .observability import Logger, null_logger
 from .settings import Settings, today_in_brazil
 
-SECRET_NAMES = ["TMDB_API_KEY", "TMDB_READ_TOKEN", "MDBLIST_API_KEY"]
+SECRET_NAMES = ["TMDB_API_KEY", "TMDB_READ_TOKEN", "MDBLIST_API_KEY", "TRAKT_CLIENT_ID"]
 
 
 class ConfigurationError(RuntimeError):
@@ -116,8 +117,25 @@ def build_services(
             max_retries=0,
             headers={"User-Agent": "Streammy/1.0 (https://sauliiin.github.io/streaming-top-series-br/)"},
         )
+        trakt = None
+        if client_id := credentials.get("TRAKT_CLIENT_ID", "").strip():
+            trakt = TraktReviews(
+                JsonHttpClient(
+                    TRAKT_BASE_URL,
+                    headers={
+                        "Content-Type": "application/json",
+                        "trakt-api-version": "2",
+                        "trakt-api-key": client_id,
+                        "User-Agent": "Streammy/1.0 (https://sauliiin.github.io/streaming-top-series-br/)",
+                    },
+                    timeout=4,
+                    max_retries=0,
+                    observer=observe,
+                ),
+                log,
+            )
         details = SiteDetails(
-            JsonHttpClient(IMDB_SUGGESTIONS, timeout=4, max_retries=0), mdblist_http, log, wikidata=wiki
+            JsonHttpClient(IMDB_SUGGESTIONS, timeout=4, max_retries=0), mdblist_http, log, wikidata=wiki, trakt=trakt
         )
         site = SiteFeedPublisher(site_store, now=lambda: dt.datetime.now(dt.UTC), log=log, enrich=details.enrich)
 

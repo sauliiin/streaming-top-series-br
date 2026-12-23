@@ -41,6 +41,13 @@ variable "app_env" {
   default     = {}
 }
 
+variable "trakt_client_id" {
+  description = "Optional Trakt application identifier for read-only public comments."
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
 variable "alert_email" {
   description = "E-mail address subscribed to alarms (empty = no subscription)."
   type        = string

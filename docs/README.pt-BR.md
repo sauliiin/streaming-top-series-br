@@ -32,6 +32,14 @@ As listas podem ser usadas no Stremio, no Kodi, no Plex e em outras integraçõe
    no mesmo dia preservam a ordem quando a seleção é a mesma.
 6. Grava um snapshot diário em JSON no **S3**, como trilha de auditoria.
 
+## Reviews
+
+Com o `TRAKT_CLIENT_ID` configurado no servidor, o Streammy consulta os 40 comentários mais
+curtidos de cada título no Trakt. A tela de detalhes exibe até dez deles e complementa a
+seleção com o TMDB, até o limite de 12 reviews. Quando uma fonte não retorna textos
+aproveitáveis, o Streammy usa as críticas dessa fonte disponíveis no MDBList. A seleção
+descarta textos repetidos, spoilers sinalizados e comentários com menos de 15 palavras.
+
 ## Destaques de engenharia
 
 - **Arquitetura hexagonal:**
@@ -42,7 +50,8 @@ As listas podem ser usadas no Stremio, no Kodi, no Plex e em outras integraçõe
   provedor não afeta os outros.
 - **Zero dependências em runtime:** o pacote da Lambda é só o código-fonte.
 - **Segurança:**
-  - segredos ficam no SSM Parameter Store e nunca entram no state do Terraform;
+  - as chaves do TMDB e do MDBList ficam no SSM Parameter Store.
+  - o identificador do aplicativo Trakt fica no estado criptografado do Terraform.
   - IAM com menor privilégio;
   - CI/CD via GitHub OIDC, sem chaves AWS de longa duração.
 - **Observabilidade:**

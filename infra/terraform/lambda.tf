@@ -35,6 +35,7 @@ resource "aws_lambda_function" "sync" {
       {
         TMDB_API_KEY_PARAM    = "${var.ssm_prefix}/tmdb_api_key"
         MDBLIST_API_KEY_PARAM = "${var.ssm_prefix}/mdblist_api_key"
+        TRAKT_CLIENT_ID       = var.trakt_client_id
         SNAPSHOT_BUCKET       = aws_s3_bucket.snapshots.bucket
         IMDB_CACHE_DIR        = "/tmp/imdb" # dataset reused by warm containers for up to 20 h
         SITE_BUCKET           = aws_s3_bucket.site.bucket

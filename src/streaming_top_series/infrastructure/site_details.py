@@ -4,14 +4,13 @@ from __future__ import annotations
 
 import re
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import asdict
 from itertools import batched
 from typing import Any
 
-from ..domain.models import Review
 from ..observability import Logger, null_logger
 from .http_client import HttpError, JsonHttpClient
 from .mdblist_repository import tmdb_id_of
+from .reviews import TraktReviews, merge_reviews
 
 WIKIDATA = "https://query.wikidata.org"
 IMDB_SUGGESTIONS = "https://v3.sg.media-imdb.com"
@@ -29,21 +28,6 @@ def _trailer_id(response: dict[str, Any], imdb_id: str) -> str | None:
     return None
 
 
-def _reviews(local: list[dict[str, Any]], extra: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    reviews = list(local)
-    seen = {review["content"].strip().casefold() for review in local}
-    for row in extra:
-        provider = {"1": "Trakt", "2": "TMDB"}.get(str(row.get("provider_id")))
-        content = (row.get("content") or "").strip()
-        if not provider or not content or content.casefold() in seen:
-            continue
-        if row.get("spoiler") or "[spoiler]" in content.casefold():
-            continue
-        seen.add(content.casefold())
-        reviews.append(asdict(Review(row.get("author") or "Anônimo", content, row.get("rating"), provider)))
-    return reviews[:12]
-
-
 class SiteDetails:
     def __init__(
         self,
@@ -52,11 +36,13 @@ class SiteDetails:
         log: Logger = null_logger,
         *,
         wikidata: JsonHttpClient | None = None,
+        trakt: TraktReviews | None = None,
     ) -> None:
         self._imdb = imdb
         self._mdblist = mdblist
         self._log = log
         self._wikidata = wikidata
+        self._trakt = trakt
         self._trailers: dict[str, str | None] = {}
 
     def _lookup(self, imdb_id: str) -> str | None:
@@ -126,6 +112,17 @@ class SiteDetails:
             for item in items
             if (match := re.fullmatch(r"https://www\.imdb\.com/title/(tt\d+)/", item["links"]["imdb"] or ""))
         }
+        comment_ids = dict(imdb_ids)
+        for tmdb_id in ids:
+            info = media.get(tmdb_id, {})
+            # The two catalogs use different integer IDs.
+            native_id = (info.get("ids") or {}).get("trakt")
+            if isinstance(native_id, (int, str)) and str(native_id).isdigit():
+                comment_ids.setdefault(tmdb_id, str(native_id))
+        direct = self._trakt.lookup(kind, comment_ids.values()) if self._trakt else {}
+        self._log(
+            "trakt_comments", kind=kind, titles=len(direct), with_reviews=sum(bool(v.reviews) for v in direct.values())
+        )
         missing = sorted(set(imdb_ids.values()) - self._trailers.keys())
         with ThreadPoolExecutor(max_workers=6) as pool:
             self._trailers.update(zip(missing, pool.map(self._lookup, missing), strict=True))
@@ -139,5 +136,7 @@ class SiteDetails:
                 for r in info.get("ratings") or []
                 if r.get("source") and isinstance(r.get("value"), (int, float))
             }
-            details["reviews"] = _reviews(details.get("reviews") or [], info.get("reviews") or [])
+            details["reviews"] = merge_reviews(
+                direct.get(comment_ids.get(tmdb_id, "")), details.get("reviews") or [], info.get("reviews") or []
+            )
             item["details"] = details
