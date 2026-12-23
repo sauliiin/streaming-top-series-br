@@ -101,6 +101,7 @@ class InMemoryListRepository:
     def __init__(self) -> None:
         self.lists: dict[str, tuple[int, set[int]]] = {}
         self.writes: list[tuple[str, int | None, list[int]]] = []
+        self.orders: dict[str, list[int]] = {}
 
     def ensure_list(self, name: str, *, dry_run: bool) -> ListRef:
         if name in self.lists:
@@ -125,6 +126,12 @@ class InMemoryListRepository:
         ids = list(tmdb_ids)
         self.writes.append(("remove", ref.id, ids))
         self.items_of(ref.name).difference_update(ids)
+
+    def reorder(self, ref: ListRef, tmdb_ids: Iterable[int]) -> None:
+        ids = list(tmdb_ids)
+        if ids != self.orders.get(ref.name):
+            self.writes.append(("reorder", ref.id, ids))
+            self.orders[ref.name] = ids
 
 
 class InMemorySnapshotStore:

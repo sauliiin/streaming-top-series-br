@@ -20,6 +20,7 @@ PROVIDERS: dict[str, Provider] = {
     "netflix": Provider("netflix", 8, "Netflix"),
     "hbo": Provider("hbo", 1899, "HBO Max"),
     "prime": Provider("prime", 119, "Prime Video"),
+    "apple": Provider("apple", 350, "Apple TV"),
 }
 
 
@@ -65,10 +66,35 @@ class Show:
     poster_path: str | None = None
     imdb_rating: float | None = None
     imdb_votes: int = 0
+    catalog_date: dt.date | None = None
+
+    @property
+    def recent_date(self) -> dt.date | None:
+        return self.catalog_date or (self.last_episode.air_date if self.last_episode else None)
 
     @property
     def rating(self) -> Rating | None:
         return effective_rating(self.imdb_rating, self.imdb_votes, self.vote_average, self.vote_count)
+
+
+@dataclass(frozen=True)
+class CastMember:
+    name: str
+    character: str
+    profile_path: str | None
+
+
+@dataclass(frozen=True)
+class MovieDetails:
+    overview: str
+    backdrop_path: str | None
+    runtime: int | None
+    certification: str | None
+    genres: tuple[str, ...]
+    directors: tuple[str, ...]
+    studios: tuple[str, ...]
+    cast: tuple[CastMember, ...]
+    youtube_trailer: str | None
 
 
 @dataclass(frozen=True)
@@ -84,13 +110,17 @@ class Movie:
     poster_path: str | None = None
     imdb_rating: float | None = None
     imdb_votes: int = 0
+    catalog_date: dt.date | None = None
+    details: MovieDetails | None = None
 
     @property
     def rating(self) -> Rating | None:
         return effective_rating(self.imdb_rating, self.imdb_votes, self.vote_average, self.vote_count)
 
     def release_in(self, start: dt.date, end: dt.date) -> tuple[dt.date, str] | None:
-        """Date the movie became available inside [start, end]: digital release first, then premiere."""
+        """Prefer the provider's catalog date, then use regional digital release or premiere if unknown."""
+        if self.catalog_date:
+            return (self.catalog_date, "catalog") if start <= self.catalog_date <= end else None
         if self.digital_release_date and start <= self.digital_release_date <= end:
             return self.digital_release_date, "digital"
         if self.primary_release_date and start <= self.primary_release_date <= end:

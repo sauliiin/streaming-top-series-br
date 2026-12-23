@@ -5,13 +5,14 @@ Endpoints (api.mdblist.com, `apikey` query parameter):
   POST /lists/user/add                  create a static list
   GET  /lists/{id}/items?unified=false  items, movies and shows split
   POST /lists/{id}/items/add|remove     {"shows" | "movies": [{"tmdb": 123}, ...]}
+  POST /lists/{id}/items/reorder       {"items": [{"mediatype": ..., "ids": {"tmdb": 123}}, ...]}
 """
 
 from __future__ import annotations
 
 import re
 import unicodedata
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from typing import Any, Literal, Protocol
 
 from ..application.ports import ListRef
@@ -22,6 +23,7 @@ MDBLIST_WEB_URL = "https://mdblist.com"
 # succeeds in ~1 s. Give up early and retry instead of waiting on a stalled connection.
 MDBLIST_TIMEOUT_SECONDS = 20.0
 MDBLIST_MAX_RETRIES = 5
+MDBLIST_REORDER_LIMIT = 1000
 MediaType = Literal["shows", "movies"]
 
 
@@ -162,6 +164,17 @@ class MdblistListRepository:
     def remove(self, ref: ListRef, tmdb_ids: Iterable[int]) -> None:
         self._send(ref, "remove", tmdb_ids)
 
+    def reorder(self, ref: ListRef, tmdb_ids: Sequence[int]) -> None:
+        media = "movie" if self._media_type == "movies" else "show"
+        items = [{"mediatype": media, "ids": {"tmdb": i}} for i in dict.fromkeys(tmdb_ids)]
+        # Batches go to the top, so place the last batch first.
+        for start in reversed(range(0, len(items), MDBLIST_REORDER_LIMIT)):
+            result = self._http.post(
+                f"/lists/{ref.id}/items/reorder", {"items": items[start : start + MDBLIST_REORDER_LIMIT]}
+            )
+            if not isinstance(result, dict) or "updated" not in result or result.get("not_found"):
+                raise RuntimeError(f"MDBList could not reorder every item in list {ref.id}")
+
     def _send(self, ref: ListRef, action: str, tmdb_ids: Iterable[int]) -> None:
         payload = [{"tmdb": i} for i in sorted(tmdb_ids)]
         for start in range(0, len(payload), self._batch_size):
@@ -183,4 +196,7 @@ class OfflineListRepository:
         raise RuntimeError("OfflineListRepository only supports dry-run")
 
     def remove(self, ref: ListRef, tmdb_ids: Iterable[int]) -> None:
+        raise RuntimeError("OfflineListRepository only supports dry-run")
+
+    def reorder(self, ref: ListRef, tmdb_ids: Sequence[int]) -> None:
         raise RuntimeError("OfflineListRepository only supports dry-run")

@@ -7,6 +7,7 @@ Per provider the release window widens step by step (30, 60, 120... days) until
 from __future__ import annotations
 
 import datetime as dt
+from dataclasses import asdict
 from typing import Any
 
 from ..domain import Movie, MovieCriteria, Provider, Selection, select_latest_movies
@@ -25,6 +26,8 @@ def movie_row(rank: int, movie: Movie, start: dt.date, end: dt.date) -> dict[str
         "imdb_id": movie.imdb_id,
         "poster_path": movie.poster_path,
         "title": movie.title,
+        "year": movie.primary_release_date.year if movie.primary_release_date else None,
+        "details": asdict(movie.details) if movie.details else None,
         **rating_fields(movie.rating),
         "release_date": release[0].isoformat() if release else None,
         "release_kind": release[1] if release else None,
@@ -48,7 +51,7 @@ class MovieListSyncService(ConsolidatedListSync):
         self._criteria = criteria
         self._ratings = ratings
 
-    def _select(self, provider: Provider, today: dt.date, entry: ProviderSelection) -> list[int]:
+    def _select(self, provider: Provider, today: dt.date, entry: ProviderSelection) -> None:
         selection: Selection[Movie] = Selection(selected=(), rejected=())
         start = today
         for days in self._criteria.window_steps_days:
@@ -70,4 +73,3 @@ class MovieListSyncService(ConsolidatedListSync):
             selected=len(selection.selected),
             rejected=entry.rejected,
         )
-        return [m.tmdb_id for m in selection.selected]

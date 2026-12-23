@@ -84,6 +84,7 @@ class ListSync:
                 self._lists,
                 self._list_name,
                 desired,
+                run_date=report.run_date,
                 dry_run=report.dry_run,
                 allow_removals=healthy,
                 log=self._log,
@@ -101,19 +102,27 @@ class ListSync:
 
 
 class ConsolidatedListSync(ListSync):
-    def _select(self, provider: Provider, today: dt.date, entry: ProviderSelection) -> list[int]:
-        """Fill `entry` with the provider's ranked rows and return its TMDB ids in rank order."""
+    def _select(self, provider: Provider, today: dt.date, entry: ProviderSelection) -> None:
+        """Fill `entry` with the provider's ranked rows."""
         raise NotImplementedError
 
     def run(self, providers: Iterable[Provider], *, dry_run: bool = False) -> ListSyncReport:
         today = self._today()
         report = ListSyncReport(job=self.job, run_date=today.isoformat(), dry_run=dry_run, list_name=self._list_name)
 
-        desired: dict[int, None] = {}  # ordered set: provider order, then rank
+        desired: set[int] = set()
+        seen_imdb: set[str] = set()
         for provider in providers:
             entry = ProviderSelection(provider=provider.key)
             try:
-                desired.update((tmdb_id, None) for tmdb_id in self._select(provider, today, entry))
+                self._select(provider, today, entry)
+                for row in entry.selected:
+                    imdb_id = row["imdb_id"]
+                    if imdb_id and imdb_id in seen_imdb:
+                        continue
+                    desired.add(row["tmdb_id"])
+                    if imdb_id:
+                        seen_imdb.add(imdb_id)
             except Exception as exc:  # noqa: BLE001 - failure isolation per provider
                 entry.status, entry.error = "error", f"{type(exc).__name__}: {exc}"
                 self._log("provider_failed", level="ERROR", job=self.job, provider=provider.key, error=entry.error)

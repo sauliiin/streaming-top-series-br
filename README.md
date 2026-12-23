@@ -7,13 +7,13 @@
 ![License](https://img.shields.io/badge/license-MIT-green)
 
 A serverless job that, every morning, curates public **MDBList** lists from what is new on
-**Netflix**, **HBO Max** and **Prime Video** in Brazil. Scores come from **IMDb**, and TMDB is
-used only as a fallback:
+**Netflix**, **HBO Max**, **Prime Video** and **Apple TV** in Brazil. Scores come from **IMDb**,
+with TMDB as a fallback:
 
 - **Series:** a single list, [**StreammySeries**](https://mdblist.com/lists/mestreyodarossi/streammyseries),
-  with the 20 most recently aired, well-rated series of each service.
+  with up to 20 series per service, ordered by latest episode or Apple TV catalog date.
 - **Movies:** a single list, [**StreammyMovies**](https://mdblist.com/lists/mestreyodarossi/streammymovies),
-  with the latest 20 releases of each service.
+  with up to 20 recent releases per service.
 
 The lists can be consumed by Stremio, Kodi, Plex and other MDBList integrations.
 
@@ -31,6 +31,7 @@ reads the daily JSON feeds the job publishes to AWS (S3 + CloudFront).
 flowchart LR
     S[EventBridge Scheduler<br/>series 06:00 · movies 06:15<br/>America/Sao_Paulo] --> L[Lambda<br/>streaming_top_series]
     L -->|discover + details| T[(TMDB API<br/>JustWatch data)]
+    L -->|Apple TV catalog dates| J[(JustWatch public release timeline)]
     L -->|title.ratings.tsv.gz| I[(IMDb datasets)]
     L -->|diff: add / remove| M[(MDBList API<br/>StreammySeries +<br/>StreammyMovies)]
     L -->|daily snapshot| B[(S3<br/>audit trail)]
@@ -45,12 +46,13 @@ flowchart LR
 
 For each provider the job:
 
-1. queries TMDB for candidates in the service's flat-rate (subscription) catalog in Brazil;
+1. queries TMDB for candidates in the service's subscription catalog in Brazil, or uses the
+   JustWatch release timeline for titles and episodes added to Apple TV;
 2. fetches each candidate's details, including its IMDb id;
 3. looks up the **IMDb rating** in the official dataset and falls back to the TMDB score only
    when IMDb has none (titles with no score at all are discarded);
 4. applies the selection rules below, ranks the candidates and keeps the top 20;
-5. computes the **diff** against the current MDBList list and applies only the changes;
+5. syncs unique titles to MDBList and sets a shuffled order seeded by the date in Brasília;
 6. stores the ranking and the diff as a JSON snapshot in S3.
 
 ### Selection rules
@@ -71,7 +73,7 @@ For each provider the job:
   (`application/`), and swappable adapters (`infrastructure/`). Replacing TMDB or MDBList touches a
   single module. See [ADR 0001](docs/adr/0001-hexagonal-architecture.md).
 - **Idempotent reconciliation**: the job converges the list to the desired state using a set diff;
-  running it twice performs zero writes. See [ADR 0003](docs/adr/0003-idempotent-diff-sync.md).
+  repeating a run keeps the same titles and order when the inputs and date match. See [ADR 0003](docs/adr/0003-idempotent-diff-sync.md).
 - **Fail-safe by design**: if the upstream catalog degrades (fewer than `SAFETY_MIN_SELECTED`
   titles), removals are suppressed so a public list is never wiped by an outage. A failure in one
   provider is isolated from the others, and any provider failure blocks removals from the shared

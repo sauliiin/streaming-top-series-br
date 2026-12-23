@@ -4,12 +4,12 @@ Series:
   1. /discover/tv  -> provider's flat-rate series in the region with at least one
      episode aired inside the window, excluding blocked genres, by popularity.
   2. /tv/{id}?append_to_response=external_ids -> episodes, score, genres, IMDb id.
-Movies (TMDB has no "added to catalog" date, so availability is approximated by):
+Movies (TMDB availability is approximated by release dates):
   1. /discover/movie with a regional DIGITAL release (type 4) inside the window, plus
      /discover/movie with the primary release inside the window (streaming originals).
   2. /movie/{id}?append_to_response=release_dates -> IMDb id, regional digital date.
 
-Streaming availability data is provided by JustWatch through TMDB (attribution required).
+Apple TV uses the JustWatch release timeline and TMDB title details for both media types.
 """
 
 from __future__ import annotations
@@ -17,9 +17,13 @@ from __future__ import annotations
 import concurrent.futures
 import datetime as dt
 import threading
+from dataclasses import replace
 from typing import Any, Protocol
 
 from ..domain import Episode, Movie, MovieCriteria, Provider, SelectionCriteria, Show, matches_excluded_term
+from ..domain.models import CastMember, MovieDetails
+from .http_client import HttpError
+from .justwatch_releases import JustWatchAppleReleases, MediaKind
 
 TMDB_BASE_URL = "https://api.themoviedb.org/3"
 DIGITAL_RELEASE_TYPE = 4
@@ -60,11 +64,15 @@ def show_from_details(data: dict[str, Any]) -> Show:
 
 
 def movie_from_details(data: dict[str, Any], region: str) -> Movie:
-    digital_dates = [
-        date
+    regional_releases = [
+        release
         for country in (data.get("release_dates") or {}).get("results") or []
         if country.get("iso_3166_1") == region
         for release in country.get("release_dates") or []
+    ]
+    digital_dates = [
+        date
+        for release in regional_releases
         if release.get("type") == DIGITAL_RELEASE_TYPE and (date := _parse_date(release.get("release_date")))
     ]
     return Movie(
@@ -77,15 +85,52 @@ def movie_from_details(data: dict[str, Any], region: str) -> Movie:
         digital_release_date=max(digital_dates) if digital_dates else None,
         imdb_id=data.get("imdb_id") or None,
         poster_path=data.get("poster_path") or None,
+        details=_movie_details(data, regional_releases),
+    )
+
+
+def _movie_details(data: dict[str, Any], regional_releases: list[dict[str, Any]]) -> MovieDetails:
+    credits = data.get("credits") or {}
+    trailers: list[dict[str, Any]] = [
+        video
+        for video in (data.get("videos") or {}).get("results") or []
+        if video.get("site") == "YouTube" and video.get("type") == "Trailer" and video.get("key")
+    ]
+    trailer = max(trailers, key=lambda v: (bool(v.get("official")), v.get("iso_639_1") == "pt"), default={})
+    return MovieDetails(
+        overview=data.get("overview") or "",
+        backdrop_path=data.get("backdrop_path") or None,
+        runtime=data.get("runtime") or None,
+        certification=next((r["certification"] for r in regional_releases if r.get("certification")), None),
+        genres=tuple(g["name"] for g in data.get("genres") or [] if g.get("name")),
+        directors=tuple(
+            dict.fromkeys(p["name"] for p in credits.get("crew") or [] if p.get("job") == "Director" and p.get("name"))
+        ),
+        studios=tuple(studio["name"] for studio in data.get("production_companies") or [] if studio.get("name")),
+        cast=tuple(
+            CastMember(member["name"], member.get("character") or "", member.get("profile_path"))
+            for member in (credits.get("cast") or [])[:8]
+            if member.get("name")
+        ),
+        youtube_trailer=trailer.get("key"),
     )
 
 
 class _TmdbBase:
-    def __init__(self, http: HttpGetter, *, language: str = "pt-BR", max_pages: int = 10, workers: int = 8) -> None:
+    def __init__(
+        self,
+        http: HttpGetter,
+        *,
+        language: str = "pt-BR",
+        max_pages: int = 10,
+        workers: int = 8,
+        apple_releases: JustWatchAppleReleases | None = None,
+    ) -> None:
         self._http = http
         self._language = language
         self._max_pages = max_pages
         self._workers = workers
+        self._apple_releases = apple_releases
         # Widening windows re-discover the same titles; details are fetched once per run.
         self._details_cache: dict[str, Any] = {}
         self._lock = threading.Lock()
@@ -113,6 +158,27 @@ class _TmdbBase:
         with concurrent.futures.ThreadPoolExecutor(max_workers=self._workers) as pool:
             return list(pool.map(fn, items))
 
+    def _apple_details(
+        self, kind: MediaKind, region: str, start: dt.date, end: dt.date
+    ) -> list[tuple[dict[str, Any], dt.date]]:
+        if self._apple_releases is None:
+            raise RuntimeError("The Apple TV release timeline is not configured")
+        dates = self._apple_releases.recent(kind, region, start, end)
+
+        def get_details(tmdb_id: int) -> Any:
+            try:
+                return self._details(tmdb_id)
+            except HttpError as exc:
+                if exc.status != 404:
+                    raise
+                return None  # JustWatch can still reference a title removed from TMDB.
+
+        details = self._parallel(get_details, list(dates))
+        return [(data, date) for data, date in zip(details, dates.values(), strict=True) if data]
+
+    def _details(self, tmdb_id: int) -> Any:
+        raise NotImplementedError
+
 
 class TmdbShowCatalog(_TmdbBase):
     def discover(self, provider: Provider, criteria: SelectionCriteria, today: dt.date) -> list[dict[str, Any]]:
@@ -131,6 +197,12 @@ class TmdbShowCatalog(_TmdbBase):
         return self._discover("tv", params)
 
     def recent_shows(self, provider: Provider, criteria: SelectionCriteria, today: dt.date) -> list[Show]:
+        if provider.key == "apple":
+            start, end = criteria.window(today)
+            return [
+                replace(show_from_details(data), catalog_date=date)
+                for data, date in self._apple_details("tv", criteria.region, start, end)
+            ]
         candidates = [
             raw
             for raw in self.discover(provider, criteria, today)
@@ -165,6 +237,11 @@ class TmdbMovieCatalog(_TmdbBase):
         return [movie_from_details(data, "BR") for data in self._parallel(self._details, ids)]
 
     def recent_movies(self, provider: Provider, criteria: MovieCriteria, start: dt.date, end: dt.date) -> list[Movie]:
+        if provider.key == "apple":
+            return [
+                replace(movie_from_details(data, criteria.region), catalog_date=date)
+                for data, date in self._apple_details("movie", criteria.region, start, end)
+            ]
         base: dict[str, Any] = {
             "watch_region": criteria.region,
             "with_watch_providers": provider.tmdb_id,
@@ -200,5 +277,10 @@ class TmdbMovieCatalog(_TmdbBase):
 
     def _details(self, tmdb_id: int) -> Any:
         return self._cached_get(
-            f"/movie/{tmdb_id}", {"language": self._language, "append_to_response": "release_dates"}
+            f"/movie/{tmdb_id}",
+            {
+                "language": self._language,
+                "append_to_response": "release_dates,credits,videos",
+                "include_video_language": "pt,en,null",
+            },
         )

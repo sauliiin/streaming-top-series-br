@@ -18,7 +18,7 @@ from ..observability import json_logger, null_logger
 from ..settings import JOBS, Settings
 from .jobs import run_jobs
 
-ATTRIBUTION = "Ratings: IMDb (with TMDB fallback). Streaming availability: JustWatch via TMDB."
+ATTRIBUTION = "Ratings: IMDb (with TMDB fallback). Streaming availability: JustWatch and TMDB."
 TITLES = {"series": "Series", "movies": "Movies", "recommendations": "Recommendations"}
 
 
@@ -30,7 +30,10 @@ def _score(row: dict[str, Any]) -> str:
 
 def _row(job: str, row: dict[str, Any]) -> str:
     if job == "series":
-        return f"{row['rank']:3}. {row['episode_date']}  {row['episode']}  {row['name']}  ({_score(row)})"
+        date, label = (
+            (row["catalog_date"], "catalog") if row.get("catalog_date") else (row["episode_date"], row["episode"])
+        )
+        return f"{row['rank']:3}. {date}  {label}  {row['name']}  ({_score(row)})"
     return f"{row['rank']:3}. {row['release_date']} [{row['release_kind']:8}] {row['title']}  ({_score(row)})"
 
 

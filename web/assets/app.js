@@ -1,24 +1,26 @@
 // Streammy frontend: renders the daily JSON feeds published by the sync job.
 // No dependencies. All external text is inserted with textContent (no HTML injection).
 
+import { showMovieDetails } from "./movie-details.js";
+
 const FEEDS_BASE = (document.querySelector('meta[name="feeds-base"]')?.content || "data/").replace(/\/?$/, "/");
 const FEEDS = {
   filmes: `${FEEDS_BASE}movies.json`,
   series: `${FEEDS_BASE}series.json`,
   recomendados: `${FEEDS_BASE}recommendations.json`,
 };
-const PROVIDER_ORDER = ["netflix", "hbo", "prime"];
+const PROVIDER_ORDER = ["netflix", "hbo", "prime", "apple"];
 const SKELETON_CARDS = 8;
 
 const CRITERIA = {
   recomendados: "Filmes de 2016 em diante · nota IMDb acima de 5,0.",
   filmes:
-    "Os 20 lançamentos mais recentes de cada serviço · nota IMDb ≥ 5,0 · sem comédias · data do lançamento digital no Brasil ou da estreia.",
+    "Até 20 lançamentos por serviço · nota IMDb ≥ 5,0 · sem comédias. No Apple TV, vale a data de chegada ao catálogo.",
   series:
-    "As 20 séries com episódios mais recentes de cada serviço (janela de 14 dias, ampliada até completar 20) · nota IMDb ≥ 6,0 · sem reality shows.",
+    "Até 20 séries por serviço · nota IMDb ≥ 6,0 · sem reality shows. No Apple TV, vale a data de chegada ao catálogo.",
 };
 
-const MOVIE_LABELS = { digital: "Lançamento digital", premiere: "Estreia" };
+const MOVIE_LABELS = { catalog: "No catálogo", digital: "Lançamento digital", premiere: "Estreia" };
 
 const dateFmt = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "short", year: "numeric" });
 const dateTimeFmt = new Intl.DateTimeFormat("pt-BR", {
@@ -99,7 +101,22 @@ function renderCard(item, kind) {
   const node = $("#card-template").content.firstElementChild.cloneNode(true);
   const link = $(".card-link", node);
   link.href = item.links.imdb || item.links.tmdb;
-  link.setAttribute("aria-label", `${item.rank}º, ${item.title}`);
+  if (kind !== "series") {
+    link.setAttribute("aria-haspopup", "dialog");
+    link.addEventListener("click", (event) => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      showMovieDetails(item, link);
+    });
+  }
+  const rank = $(".rank", node);
+  if (kind === "recomendados") {
+    rank.remove();
+    link.setAttribute("aria-label", item.title);
+  } else {
+    rank.textContent = `#${item.rank}`;
+    link.setAttribute("aria-label", `${item.rank}º, ${item.title}`);
+  }
 
   const img = $("img", node);
   const fallback = $(".poster-fallback", node);
@@ -113,7 +130,6 @@ function renderCard(item, kind) {
     img.remove();
   }
 
-  $(".rank", node).textContent = `#${item.rank}`;
   $(".card-title", node).textContent = item.title;
   $(".card-date", node).textContent = item.date ? dateFmt.format(parseDate(item.date)) : "";
   if (kind !== "recomendados") {
@@ -142,9 +158,11 @@ function renderProvider(section, kind) {
   title.id = `h-${kind}-${section.key}`;
   head.append(title);
 
-  let subtitle = `${section.items.length} títulos`;
-  if (section.window_days) subtitle += ` · últimos ${section.window_days} dias`;
-  head.append(el("span", "provider-sub", subtitle));
+  if (kind !== "recomendados") {
+    let subtitle = `${section.items.length} títulos`;
+    if (section.window_days) subtitle += ` · últimos ${section.window_days} dias`;
+    head.append(el("span", "provider-sub", subtitle));
+  }
   if (section.stale) {
     head.append(el("span", "badge-stale", `Dados de ${dateFmt.format(parseDate(section.updated))}`));
   }
@@ -218,7 +236,11 @@ async function render() {
   const sections = [...feed.providers]
     .sort((a, b) => PROVIDER_ORDER.indexOf(a.key) - PROVIDER_ORDER.indexOf(b.key))
     .filter((section) => recommendations || state.provider === "all" || section.key === state.provider);
-  panel.replaceChildren(...sections.map((section) => renderProvider(section, state.kind)));
+  panel.replaceChildren(
+    ...(sections.length
+      ? sections.map((section) => renderProvider(section, state.kind))
+      : [el("p", "notice", "Os dados deste catálogo ainda não estão disponíveis.")]),
+  );
 }
 
 function bind() {

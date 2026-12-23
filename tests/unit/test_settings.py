@@ -7,7 +7,7 @@ from streaming_top_series.settings import Settings
 class SettingsTest(unittest.TestCase):
     def test_defaults_encode_the_agreed_criteria(self):
         settings = Settings.from_env({})
-        self.assertEqual([p.key for p in settings.providers], ["netflix", "hbo", "prime"])
+        self.assertEqual([p.key for p in settings.providers], ["netflix", "hbo", "prime", "apple"])
         self.assertEqual(settings.criteria, SelectionCriteria())
         self.assertFalse(settings.dry_run)
 

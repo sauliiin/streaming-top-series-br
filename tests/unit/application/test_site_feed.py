@@ -34,7 +34,7 @@ class SiteFeedPublisherTest(unittest.TestCase):
         self.assertEqual((feed["schema"], feed["kind"], feed["run_date"]), (1, "series", "2026-11-17"))
         self.assertEqual(feed["generated_at"], "2026-11-17T09:15:00+00:00")
         self.assertEqual(feed["list_name"], "StreammySeries")
-        self.assertEqual([p["key"] for p in feed["providers"]], ["netflix", "hbo", "prime"])
+        self.assertEqual([p["key"] for p in feed["providers"]], ["netflix", "hbo", "prime", "apple"])
         item = feed["providers"][0]["items"][0]
         self.assertEqual((item["rank"], item["label"]), (1, "S01E01"))
         self.assertEqual(item["links"]["tmdb"], f"https://www.themoviedb.org/tv/{item['tmdb_id']}")

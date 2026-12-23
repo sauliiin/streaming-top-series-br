@@ -29,6 +29,7 @@ def series_row(rank: int, show: Show) -> dict[str, Any]:
         **rating_fields(show.rating),
         "episode": episode.code if episode else None,
         "episode_date": episode.air_date.isoformat() if episode else None,
+        **({"catalog_date": show.catalog_date.isoformat()} if show.catalog_date else {}),
         "next_episode_date": show.next_episode_date.isoformat() if show.next_episode_date else None,
         "status": show.status,
     }
@@ -51,7 +52,7 @@ class SeriesListSyncService(ConsolidatedListSync):
         self._criteria = criteria
         self._ratings = ratings
 
-    def _select(self, provider: Provider, today: dt.date, entry: ProviderSelection) -> list[int]:
+    def _select(self, provider: Provider, today: dt.date, entry: ProviderSelection) -> None:
         selection: Selection[Show] = Selection(selected=(), rejected=())
         candidates = 0
         for days in self._criteria.widened_windows():
@@ -72,4 +73,3 @@ class SeriesListSyncService(ConsolidatedListSync):
             selected=len(selection.selected),
             rejected=entry.rejected,
         )
-        return [s.tmdb_id for s in selection.selected]

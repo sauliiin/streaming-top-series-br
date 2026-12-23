@@ -34,6 +34,7 @@ def _poster(row: dict[str, Any]) -> str | None:
 
 
 def series_item(row: dict[str, Any]) -> dict[str, Any]:
+    catalog_date = row.get("catalog_date")
     return {
         "rank": row["rank"],
         "tmdb_id": row["tmdb_id"],
@@ -42,8 +43,8 @@ def series_item(row: dict[str, Any]) -> dict[str, Any]:
         "score": row["score"],
         "score_source": row["score_source"],
         "votes": row["votes"],
-        "date": row["episode_date"],
-        "label": row["episode"],
+        "date": catalog_date or row["episode_date"],
+        "label": "No catálogo" if catalog_date else row["episode"],
         "next_date": row["next_episode_date"],
         "links": _links("tv", row),
     }
@@ -54,6 +55,8 @@ def movie_item(row: dict[str, Any]) -> dict[str, Any]:
         "rank": row["rank"],
         "tmdb_id": row["tmdb_id"],
         "title": row["title"],
+        "year": row.get("year"),
+        "details": row.get("details"),
         "poster": _poster(row),
         "score": row["score"],
         "score_source": row["score_source"],

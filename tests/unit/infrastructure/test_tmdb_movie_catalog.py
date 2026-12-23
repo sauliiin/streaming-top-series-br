@@ -65,6 +65,31 @@ class TmdbMovieCatalogTest(unittest.TestCase):
         show = show_from_details({"id": 1, "name": "X", "external_ids": {"imdb_id": "tt123"}})
         self.assertEqual(show.imdb_id, "tt123")
 
+    def test_maps_movie_details_and_prefers_official_localized_trailers(self):
+        movie = movie_from_details(
+            {
+                **movie_details(7),
+                "overview": "Uma aventura",
+                "runtime": 115,
+                "backdrop_path": "/backdrop.jpg",
+                "credits": {
+                    "crew": [{"name": "Diretora", "job": "Director"}],
+                    "cast": [{"name": "Atriz", "character": "Protagonista", "profile_path": "/portrait.jpg"}],
+                },
+                "videos": {
+                    "results": [
+                        dict(site="YouTube", type="Trailer", key=key, official=official, iso_639_1=lang)
+                        for key, official, lang in [("fan", False, "pt"), ("en", True, "en"), ("pt", True, "pt")]
+                    ]
+                },
+            },
+            "BR",
+        )
+        self.assertEqual(movie.details.youtube_trailer, "pt")
+        self.assertEqual(movie.details.runtime, 115)
+        self.assertEqual(movie.details.directors, ("Diretora",))
+        self.assertEqual(movie.details.cast[0].character, "Protagonista")
+
 
 if __name__ == "__main__":
     unittest.main()

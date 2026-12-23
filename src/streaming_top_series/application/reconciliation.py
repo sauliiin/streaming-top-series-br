@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Collection
 from dataclasses import dataclass
+from random import Random
 from typing import Any
 
 from ..domain import compute_diff
@@ -21,8 +22,9 @@ class ReconcileResult:
 def reconcile_list(
     lists: ListRepository,
     list_name: str,
-    desired: Iterable[int],
+    desired: Collection[int],
     *,
+    run_date: str,
     dry_run: bool,
     allow_removals: bool,
     log: Logger,
@@ -41,11 +43,18 @@ def reconcile_list(
     elif dry_run:
         log("dry_run_diff", list=list_name, add=added, remove=removed, **log_context)
     else:
-        if removed:
-            lists.remove(ref, removed)
         if added:
             lists.add(ref, added)
+        if removed:
+            lists.remove(ref, removed)
         log("list_synced", list=list_name, list_id=ref.id, add=added, remove=removed, **log_context)
+
+    ordered = sorted((current - diff.to_remove) | diff.to_add)
+    if not dry_run and len(ordered) > 1:
+        # A retry on the same day produces the same order for the same membership.
+        Random(f"{run_date}:{list_name}").shuffle(ordered)
+        lists.reorder(ref, ordered)
+        log("list_reordered", list=list_name, list_id=ref.id, items=len(ordered), **log_context)
     return ReconcileResult(ref=ref, added=added, removed=removed)
 
 

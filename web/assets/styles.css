@@ -309,6 +309,10 @@ button {
   background: var(--prime);
 }
 
+.dot-apple {
+  background: var(--text);
+}
+
 .criteria {
   margin: 4px 0 8px;
   color: var(--text-muted);
@@ -332,6 +336,241 @@ button {
 
 .provider[data-provider="prime"] {
   --brand: var(--prime);
+}
+
+.provider[data-provider="apple"] {
+  --brand: var(--text);
+}
+
+/* ---------- Movie details ---------- */
+
+body:has(.movie-detail[open]) {
+  overflow: hidden;
+}
+
+.movie-detail {
+  position: fixed;
+  width: min(880px, calc(100% - 40px));
+  max-height: min(84dvh, 820px);
+  padding: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  color-scheme: dark;
+  color: #f6f7fb;
+  background: #11131a;
+  border: 1px solid rgb(255 255 255 / 0.18);
+  border-radius: 24px;
+  box-shadow: 0 30px 100px rgb(0 0 0 / 0.72);
+}
+
+.movie-detail::backdrop {
+  background: rgb(7 9 15 / 0.68);
+  backdrop-filter: blur(14px) saturate(1.35);
+}
+
+.movie-detail [hidden] {
+  display: none;
+}
+
+.movie-detail-close {
+  position: sticky;
+  z-index: 2;
+  top: 0;
+  height: 0;
+  display: flex;
+  justify-content: flex-end;
+  padding-inline: 16px;
+}
+
+.movie-detail-close button {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  margin-top: 16px;
+  padding: 0 0 3px;
+  border: 1px solid rgb(255 255 255 / 0.22);
+  border-radius: 50%;
+  background: rgb(12 14 19 / 0.85);
+  color: inherit;
+  font: 1.7rem / 1 var(--font);
+  cursor: pointer;
+}
+
+.movie-detail-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding: clamp(68px, 15vw, 160px) clamp(22px, 5vw, 54px) 20px;
+  background: radial-gradient(ellipse at 80% 10%, rgb(136 53 74 / 0.28), transparent 70%);
+}
+
+.movie-detail-hero:has(.movie-detail-backdrop[hidden]) {
+  padding-top: 68px;
+}
+
+.movie-detail-backdrop {
+  position: absolute;
+  z-index: -2;
+  inset: 0;
+  width: 100%;
+  height: min(100%, 460px);
+  object-fit: cover;
+  object-position: center 28%;
+  opacity: 0.75;
+}
+
+.movie-detail-hero::after {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background:
+    linear-gradient(0deg, #11131a 5%, transparent 100%),
+    linear-gradient(90deg, rgb(17 19 26 / 0.88), transparent 87%);
+  content: "";
+}
+
+.movie-detail-content h2 {
+  margin: 0;
+  font-size: clamp(1.9rem, 5vw, 3.55rem);
+  line-height: 1.07;
+  letter-spacing: -0.045em;
+  overflow-wrap: anywhere;
+}
+
+.movie-detail-meta,
+.movie-detail-credits {
+  color: #c1c8d8;
+}
+
+.movie-detail-meta {
+  margin: 10px 0 0;
+  font-weight: 600;
+}
+
+.movie-detail-score {
+  width: fit-content;
+  margin: 16px 0 0;
+  padding: 5px 11px;
+  border: 1px solid rgb(245 197 24 / 0.3);
+  border-radius: 8px;
+  color: #f5c518;
+  background: rgb(14 14 20 / 0.75);
+  font-weight: 700;
+}
+
+.movie-detail-overview {
+  max-width: 68ch;
+  margin: 17px 0 0;
+  color: #edf0f7;
+  line-height: 1.6;
+}
+
+.movie-detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 23px;
+}
+
+.movie-detail-action {
+  display: inline-block;
+  padding: 10px 15px;
+  border: 1px solid rgb(255 255 255 / 0.22);
+  border-radius: 10px;
+  color: #f6f7fb;
+  background: rgb(13 15 21 / 0.85);
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.movie-detail-action.primary {
+  color: #1c1016;
+  background: #ff6b82;
+  border-color: #ff889b;
+}
+
+.movie-detail-action:hover,
+.movie-detail-close button:hover {
+  filter: brightness(1.2);
+}
+
+.movie-detail-player {
+  margin-top: 18px;
+}
+
+.movie-detail-player iframe {
+  display: block;
+  width: 100%;
+  min-height: 200px;
+  aspect-ratio: 16 / 9;
+  border: 0;
+  border-radius: 12px;
+  background: #000;
+}
+
+.movie-detail-credits {
+  margin: 16px 0 0;
+  font-size: 0.875rem;
+}
+
+.movie-detail-cast {
+  padding: 0 clamp(22px, 5vw, 54px) 26px;
+}
+
+.movie-detail-cast h3 {
+  margin: 0 0 13px;
+  font-size: 1.15rem;
+}
+
+.movie-detail-cast ul {
+  display: flex;
+  gap: 16px;
+  margin: 0;
+  padding: 0 0 8px;
+  overflow-x: auto;
+  list-style: none;
+}
+
+.movie-detail-cast li {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  flex: 0 0 104px;
+  gap: 4px;
+  font-size: 0.8rem;
+}
+
+.movie-detail-cast li > span:last-child {
+  color: #aab3c5;
+}
+
+.movie-detail-portrait {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  overflow: hidden;
+  border-radius: 50%;
+  background: #2a2d3a;
+  font-size: 1.25rem;
+}
+
+.movie-detail-portrait img {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 27%;
+}
+
+@media (max-width: 520px) {
+  .movie-detail {
+    width: calc(100% - 24px);
+    max-height: 88dvh;
+    border-radius: 18px;
+  }
 }
 
 .provider-head {

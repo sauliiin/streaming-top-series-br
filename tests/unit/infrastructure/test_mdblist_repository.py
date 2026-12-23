@@ -61,6 +61,20 @@ class MdblistListRepositoryTest(unittest.TestCase):
         repository.add(ListRef(5, "StreammyMovies"), [1])
         self.assertEqual(http.calls[-1], ("POST", "/lists/5/items/add", {"movies": [{"tmdb": 1}]}))
 
+    def test_reorder_preserves_order_and_sends_each_title_once(self):
+        path = "/lists/5/items/reorder"
+        http = FakeHttp({("POST", path): {"updated": 2, "not_found": []}})
+        MdblistListRepository(http, "movies").reorder(ListRef(5, "x"), [9, 1, 9])
+        self.assertEqual(
+            http.calls,
+            [("POST", path, {"items": [{"mediatype": "movie", "ids": {"tmdb": i}} for i in (9, 1)]})],
+        )
+
+    def test_incomplete_reorder_reports_failure(self):
+        http = FakeHttp({("POST", "/lists/5/items/reorder"): {"updated": 0, "not_found": [{"ids": {"tmdb": 9}}]}})
+        with self.assertRaisesRegex(RuntimeError, "could not reorder every item"):
+            MdblistListRepository(http).reorder(ListRef(5, "x"), [9, 1])
+
     def test_user_lists_are_fetched_once_and_shared_between_repositories(self):
         http = FakeHttp({("GET", "/lists/user"): [{"id": 1, "name": "A", "slug": "a", "type": "static"}]})
         cache = {}

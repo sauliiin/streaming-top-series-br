@@ -1,7 +1,10 @@
+import datetime as dt
 import unittest
 
-from streaming_top_series.domain import PROVIDERS
+from streaming_top_series.application import SeriesListSyncService
+from streaming_top_series.domain import PROVIDERS, SelectionCriteria
 from tests.support.fakes import (
+    TODAY,
     FakeCatalog,
     FakeRatings,
     InMemoryListRepository,
@@ -24,13 +27,14 @@ class SeriesListSyncServiceTest(unittest.TestCase):
                 "netflix": make_shows(range(1, 26)),
                 "hbo": make_shows(range(100, 125)),
                 "prime": make_shows(range(200, 225)),
+                "apple": make_shows(range(300, 325)),
             }
         )
         report = series_service(catalog, lists).run(ALL_PROVIDERS)
 
         self.assertEqual(list(lists.lists), [LIST])
-        self.assertEqual(len(lists.items_of(LIST)), 60)
-        self.assertEqual([len(p.selected) for p in report.providers], [20, 20, 20])
+        self.assertEqual(len(lists.items_of(LIST)), 80)
+        self.assertEqual([len(p.selected) for p in report.providers], [20, 20, 20, 20])
         self.assertTrue(report.list_created)
 
     def test_series_shared_by_two_providers_is_listed_once(self):
@@ -38,6 +42,36 @@ class SeriesListSyncServiceTest(unittest.TestCase):
         catalog = FakeCatalog({"netflix": make_shows(range(1, 21)), "prime": make_shows(range(15, 35))})
         series_service(catalog, lists).run([NETFLIX, PROVIDERS["prime"]])
         self.assertEqual(len(lists.items_of(LIST)), 34)
+
+    def test_shared_imdb_id_is_listed_once_even_with_distinct_tmdb_ids(self):
+        lists = InMemoryListRepository()
+        catalog = FakeCatalog({"netflix": [make_show(1, imdb_id="tt1")], "apple": [make_show(2, imdb_id="tt1")]})
+        report = series_service(catalog, lists, safety_min_selected=1).run([NETFLIX, PROVIDERS["apple"]])
+        self.assertEqual(lists.items_of(LIST), {1})
+        self.assertEqual([len(section.selected) for section in report.providers], [1, 1])
+
+    def test_static_order_changes_each_day_and_is_stable_on_a_retry(self):
+        now = TODAY
+        lists = InMemoryListRepository()
+        catalog = FakeCatalog({"netflix": make_shows(range(1, 15))})
+        service = SeriesListSyncService(
+            catalog, lists, InMemorySnapshotStore(), today=lambda: now, criteria=SelectionCriteria()
+        )
+        service.run([NETFLIX])
+        first = lists.orders[LIST]
+        service.run([NETFLIX])
+        self.assertEqual(lists.orders[LIST], first)
+
+        now += dt.timedelta(days=1)
+        report = service.run([NETFLIX])
+        self.assertNotEqual(lists.orders[LIST], first)
+        self.assertCountEqual(lists.orders[LIST], first)
+        self.assertEqual((report.added, report.removed), ([], []))
+
+        now += dt.timedelta(days=1)
+        previous = lists.orders[LIST]
+        service.run([NETFLIX], dry_run=True)
+        self.assertEqual(lists.orders[LIST], previous)
 
     def test_second_run_is_idempotent(self):
         lists = InMemoryListRepository()

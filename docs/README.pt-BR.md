@@ -1,13 +1,13 @@
 # Streaming Top Series BR (português)
 
 Job serverless que roda toda manhã e mantém listas públicas no **MDBList** com as novidades da
-**Netflix**, da **HBO Max** e do **Prime Video** no Brasil. As notas vêm do **IMDb**, e o TMDB
-só é usado quando o IMDb não tem nota:
+**Netflix**, da **HBO Max**, do **Prime Video** e do **Apple TV** no Brasil. As notas vêm do
+**IMDb**, com o TMDB como alternativa:
 
 - **Séries:** uma lista única, a [**StreammySeries**](https://mdblist.com/lists/mestreyodarossi/streammyseries),
-  com as 20 séries com episódios mais recentes e boa avaliação de cada serviço.
+  com até 20 séries bem avaliadas por serviço.
 - **Filmes:** uma lista única, a [**StreammyMovies**](https://mdblist.com/lists/mestreyodarossi/streammymovies),
-  com os últimos 20 lançamentos de cada serviço. Os critérios são nota ≥ 5,0, sem filmes sem nota
+  com até 20 lançamentos recentes por serviço. Os critérios são nota ≥ 5,0, sem filmes sem nota
   e sem comédia.
 
 As listas podem ser usadas no Stremio, no Kodi, no Plex e em outras integrações.
@@ -19,13 +19,16 @@ As listas podem ser usadas no Stremio, no Kodi, no Plex e em outras integraçõe
 2. A Lambda consulta o **TMDB**, cujos dados de disponibilidade vêm do JustWatch. Ela busca séries
    do catálogo por assinatura de cada serviço com episódio exibido nos últimos 14 dias. Se não
    houver 20 séries elegíveis, a janela é ampliada (21, 30, 45… até 365 dias) até completar 20.
+   Para o Apple TV, a seleção de filmes e séries usa as datas de chegada à assinatura no
+   JustWatch. Títulos licenciados também entram na seleção.
 3. Aplica os critérios:
    - nota IMDb ≥ 6,0, com a do TMDB como fallback, excluindo séries sem nota;
    - sem reality shows;
    - sem as franquias Chicago, Law & Order / Lei & Ordem e NCIS.
-4. Ordena pela data do episódio mais recente e depois pela nota, e fica com as 20 primeiras.
-5. Calcula a **diferença** em relação à lista atual no MDBList e aplica só as mudanças. Por isso
-   a execução é idempotente.
+4. Ordena as séries pela data do episódio mais recente ou pela data de chegada ao Apple TV.
+   A nota desempata, e entram até 20 títulos por serviço.
+5. Sincroniza os títulos sem duplicatas no MDBList e embaralha a ordem a cada dia. Reexecuções
+   no mesmo dia preservam a ordem quando a seleção é a mesma.
 6. Grava um snapshot diário em JSON no **S3**, como trilha de auditoria.
 
 ## Destaques de engenharia

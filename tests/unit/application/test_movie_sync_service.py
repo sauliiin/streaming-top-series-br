@@ -27,13 +27,18 @@ class MovieListSyncServiceTest(unittest.TestCase):
     def test_single_list_with_top_n_per_provider(self):
         lists = InMemoryListRepository()
         catalog = FakeMovieCatalog(
-            {"netflix": movies(range(1, 6)), "hbo": movies(range(10, 14)), "prime": movies(range(20, 25))}
+            {
+                "netflix": movies(range(1, 6)),
+                "hbo": movies(range(10, 14)),
+                "prime": movies(range(20, 25)),
+                "apple": movies(range(30, 35)),
+            }
         )
         report = make_service(catalog, lists).run(ALL_PROVIDERS)
 
         self.assertEqual(list(lists.lists), ["StreammyMovies"])
-        self.assertEqual(len(lists.items_of("StreammyMovies")), 9)
-        self.assertEqual([len(p.selected) for p in report.providers], [3, 3, 3])
+        self.assertEqual(len(lists.items_of("StreammyMovies")), 12)
+        self.assertEqual([len(p.selected) for p in report.providers], [3, 3, 3, 3])
         self.assertTrue(report.list_created)
 
     def test_window_widens_until_top_n_is_reached(self):

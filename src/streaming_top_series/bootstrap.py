@@ -18,6 +18,7 @@ from .application import (
 from .application.recommendations import RecommendationsSyncService
 from .infrastructure.http_client import JsonHttpClient
 from .infrastructure.imdb_ratings import ImdbDatasetRatings
+from .infrastructure.justwatch_releases import JUSTWATCH_BASE_URL, JustWatchAppleReleases
 from .infrastructure.mdblist_repository import (
     MDBLIST_BASE_URL,
     MDBLIST_MAX_RETRIES,
@@ -109,7 +110,8 @@ def build_services(
     site = SiteFeedPublisher(site_store, now=lambda: dt.datetime.now(dt.UTC), log=log) if site_store else None
 
     common = {"today": today_in_brazil, "safety_min_selected": settings.safety_min_selected, "log": log}
-    movies = TmdbMovieCatalog(tmdb_http)
+    apple_releases = JustWatchAppleReleases(JsonHttpClient(JUSTWATCH_BASE_URL, observer=observe))
+    movies = TmdbMovieCatalog(tmdb_http, apple_releases=apple_releases)
     recommendations = None
     if mdblist_http and ratings:
         recommendations = RecommendationsSyncService(
@@ -117,7 +119,7 @@ def build_services(
         )
     return Services(
         series=SeriesListSyncService(
-            TmdbShowCatalog(tmdb_http),
+            TmdbShowCatalog(tmdb_http, apple_releases=apple_releases),
             list_repository("shows"),
             snapshots,
             criteria=settings.criteria,

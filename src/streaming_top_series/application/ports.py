@@ -7,7 +7,7 @@ ratings source never touches the domain.
 from __future__ import annotations
 
 import datetime as dt
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import Any, Protocol
 
@@ -61,6 +61,8 @@ class ListRepository(Protocol):
     def add(self, ref: ListRef, tmdb_ids: Iterable[int]) -> None: ...
 
     def remove(self, ref: ListRef, tmdb_ids: Iterable[int]) -> None: ...
+
+    def reorder(self, ref: ListRef, tmdb_ids: Sequence[int]) -> None: ...
 
 
 class SnapshotStore(Protocol):

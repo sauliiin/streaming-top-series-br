@@ -46,10 +46,11 @@ def rejection_reason(show: Show, criteria: SelectionCriteria, today: dt.date) ->
         return RejectionReason.EXCLUDED_TERM
     if show.genre_ids & criteria.excluded_genres:
         return RejectionReason.EXCLUDED_GENRE
-    if show.last_episode is None:
+    recent = show.recent_date
+    if recent is None:
         return RejectionReason.NO_RECENT_EPISODE
     start, end = criteria.window(today)
-    if not start <= show.last_episode.air_date <= end:
+    if not start <= recent <= end:
         return RejectionReason.OUTSIDE_WINDOW
     rating = show.rating
     if rating is None:
@@ -62,11 +63,11 @@ def rejection_reason(show: Show, criteria: SelectionCriteria, today: dt.date) ->
 
 
 def select_top(shows: Iterable[Show], criteria: SelectionCriteria, today: dt.date) -> Selection[Show]:
-    """Filter, then rank by (latest episode date, score) descending and keep the top N."""
+    """Filter, then rank by (catalog or latest episode date, score) descending and keep the top N."""
     eligible, rejected = _partition(shows, lambda s: rejection_reason(s, criteria, today))
     # -tmdb_id keeps the ordering stable across runs when date and score tie.
     eligible.sort(
-        key=lambda s: (s.last_episode.air_date, s.rating.value, -s.tmdb_id),  # type: ignore[union-attr]
+        key=lambda s: (s.recent_date, s.rating.value, -s.tmdb_id),  # type: ignore[union-attr]
         reverse=True,
     )
     return Selection(selected=tuple(eligible[: criteria.top_n]), rejected=tuple(rejected))

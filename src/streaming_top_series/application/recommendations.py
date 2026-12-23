@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import asdict
 from typing import Any
 
 from .list_sync import ListSync, ListSyncReport, ProviderSelection
@@ -64,6 +65,8 @@ class RecommendationsSyncService(ListSync):
                     "tmdb_id": movie.tmdb_id,
                     "imdb_id": movie.imdb_id,
                     "title": movie.title,
+                    "year": movie.primary_release_date.year if movie.primary_release_date else None,
+                    "details": asdict(movie.details) if movie.details else None,
                     "poster_path": movie.poster_path,
                     "release_date": movie.primary_release_date.isoformat() if movie.primary_release_date else None,
                     "release_kind": "premiere",
