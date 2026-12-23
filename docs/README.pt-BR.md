@@ -20,7 +20,8 @@ As listas podem ser usadas no Stremio, no Kodi, no Plex e em outras integraçõe
    do catálogo por assinatura de cada serviço com episódio exibido nos últimos 14 dias. Se não
    houver 20 séries elegíveis, a janela é ampliada (21, 30, 45… até 365 dias) até completar 20.
    Para o Apple TV, a seleção de filmes e séries usa as datas de chegada à assinatura no
-   JustWatch. Títulos licenciados também entram na seleção.
+   JustWatch. A consulta percorre o catálogo completo, incluindo títulos licenciados.
+   Se um ano de lançamentos não bastar para completar os 20 filmes, a busca chega a dois anos.
 3. Aplica os critérios:
    - nota IMDb ≥ 6,0, com a do TMDB como fallback, excluindo séries sem nota;
    - sem reality shows;
@@ -50,7 +51,7 @@ As listas podem ser usadas no Stremio, no Kodi, no Plex e em outras integraçõe
   - DLQ.
 - **Qualidade:**
   - ruff e mypy no modo estrito;
-  - 81 testes com 94% de cobertura;
+  - testes automatizados com relatório de cobertura;
   - `terraform validate` no CI.
 
 Os detalhes de instalação, configuração e deploy estão no [README principal](../README.md) e no

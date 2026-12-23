@@ -35,6 +35,7 @@ const votesFmt = new Intl.NumberFormat("pt-BR", { notation: "compact" });
 
 const state = { kind: "filmes", provider: "all" };
 const cache = new Map();
+const FEED_TTL = 5 * 60 * 1000;
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -60,17 +61,15 @@ function writeHash() {
 }
 
 async function loadFeed(kind) {
-  if (!cache.has(kind)) {
-    cache.set(
-      kind,
-      fetch(FEEDS[kind], { cache: "no-cache" }).then((response) => {
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        return response.json();
-      }),
-    );
+  if (!cache.has(kind) || Date.now() - cache.get(kind).loadedAt > FEED_TTL) {
+    const promise = fetch(FEEDS[kind], { cache: "no-cache" }).then((response) => {
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return response.json();
+    });
+    cache.set(kind, { loadedAt: Date.now(), promise });
   }
   try {
-    return await cache.get(kind);
+    return await cache.get(kind).promise;
   } catch (error) {
     cache.delete(kind); // allow a retry on the next interaction
     throw error;
@@ -100,15 +99,8 @@ function renderSkeleton(panel) {
 function renderCard(item, kind) {
   const node = $("#card-template").content.firstElementChild.cloneNode(true);
   const link = $(".card-link", node);
-  link.href = item.links.imdb || item.links.tmdb;
-  if (kind !== "series") {
-    link.setAttribute("aria-haspopup", "dialog");
-    link.addEventListener("click", (event) => {
-      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-      event.preventDefault();
-      showMovieDetails(item, link);
-    });
-  }
+  $(".card-title", node).textContent = item.title;
+  link.addEventListener("click", () => showMovieDetails(item, link));
   const rank = $(".rank", node);
   if (kind === "recomendados") {
     rank.remove();
@@ -130,7 +122,6 @@ function renderCard(item, kind) {
     img.remove();
   }
 
-  $(".card-title", node).textContent = item.title;
   $(".card-date", node).textContent = item.date ? dateFmt.format(parseDate(item.date)) : "";
   if (kind !== "recomendados") {
     $(".card-label", node).textContent = kind === "filmes" ? MOVIE_LABELS[item.label] || "" : item.label || "";

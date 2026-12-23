@@ -18,7 +18,7 @@
     <meta name="feeds-base" content="data/" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; img-src 'self' https://image.tmdb.org data:; connect-src 'self' https://*.cloudfront.net; script-src 'self'; style-src 'self'; frame-src https://www.youtube-nocookie.com; object-src 'none'; base-uri 'self'"
+      content="default-src 'self'; img-src 'self' https://image.tmdb.org data:; connect-src 'self' https://*.cloudfront.net; script-src 'self'; style-src 'self'; object-src 'none'; base-uri 'self'"
     />
     <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
     <link rel="preconnect" href="https://image.tmdb.org" crossorigin />
@@ -97,6 +97,8 @@
         <p>
           Atualizado automaticamente todas as manhãs. Notas:
           <a href="https://www.imdb.com/" rel="noopener" target="_blank">IMDb</a> (com o TMDB como alternativa nas abas Filmes e Séries).
+          Reviews do TMDB e do Trakt via MDBList. Links da Wikipédia via
+          <a href="https://www.wikidata.org/" rel="noopener" target="_blank">Wikidata</a>.
           Disponibilidade: <a href="https://www.justwatch.com/br" rel="noopener" target="_blank">JustWatch</a> e
           <a href="https://www.themoviedb.org/" rel="noopener" target="_blank">TMDB</a>.
         </p>
@@ -108,44 +110,56 @@
     </footer>
 
     <dialog class="movie-detail" id="movie-detail" aria-labelledby="movie-detail-title">
+      <img class="movie-detail-backdrop" alt="" hidden />
       <form class="movie-detail-close" method="dialog">
         <button type="submit" aria-label="Fechar detalhes" autofocus>×</button>
       </form>
-      <div class="movie-detail-hero">
-        <img class="movie-detail-backdrop" alt="" hidden />
+      <div class="movie-detail-body">
         <div class="movie-detail-content">
           <h2 id="movie-detail-title"></h2>
           <p class="movie-detail-meta" hidden></p>
-          <p class="movie-detail-score" hidden></p>
+          <ul class="movie-detail-ratings" aria-label="Notas"></ul>
           <p class="movie-detail-overview" hidden></p>
-          <div class="movie-detail-actions">
-            <a class="movie-detail-action primary" data-imdb-trailer target="_blank" rel="noopener" hidden>Trailer no IMDb ↗</a>
-            <a class="movie-detail-action" data-youtube-trailer target="_blank" rel="noopener">Trailer no YouTube</a>
-          </div>
-          <div class="movie-detail-player" hidden></div>
+          <a class="movie-detail-action" data-trailer target="_blank" rel="noopener">Trailer</a>
           <p class="movie-detail-credits" hidden></p>
         </div>
+        <section class="movie-detail-cast" aria-labelledby="movie-detail-cast-title">
+          <h3 id="movie-detail-cast-title">Elenco</h3>
+          <ul class="detail-row"></ul>
+          <p class="detail-empty">Elenco ainda não informado.</p>
+        </section>
+        <section class="movie-detail-reviews" aria-labelledby="movie-detail-reviews-title">
+          <h3 id="movie-detail-reviews-title">Reviews</h3>
+          <ul class="detail-row"></ul>
+          <p class="detail-empty">Ainda não há críticas disponíveis para este título.</p>
+        </section>
       </div>
-      <section class="movie-detail-cast" aria-labelledby="movie-detail-cast-title" hidden>
-        <h3 id="movie-detail-cast-title">Elenco</h3>
-        <ul></ul>
-      </section>
+    </dialog>
+
+    <dialog class="review-detail" id="review-detail" aria-labelledby="review-author">
+      <form class="movie-detail-close" method="dialog">
+        <button type="submit" aria-label="Fechar review" autofocus>×</button>
+      </form>
+      <div class="review-body">
+        <h2 id="review-author"></h2>
+        <p class="review-content"></p>
+      </div>
     </dialog>
 
     <template id="card-template">
       <li class="card">
-        <a class="card-link" target="_blank" rel="noopener">
-          <div class="poster">
+        <button type="button" class="card-link" aria-haspopup="dialog">
+          <span class="poster">
             <img loading="lazy" decoding="async" width="342" height="513" alt="" />
             <span class="poster-fallback" aria-hidden="true"></span>
             <span class="rank"></span>
-          </div>
-          <div class="card-body">
-            <h3 class="card-title"></h3>
-            <p class="card-meta"><span class="card-date"></span><span class="card-label"></span></p>
-            <p class="score"><span class="score-source"></span><span class="score-value"></span></p>
-          </div>
-        </a>
+          </span>
+          <span class="card-body">
+            <span class="card-title"></span>
+            <span class="card-meta"><span class="card-date"></span><span class="card-label"></span></span>
+            <span class="score"><span class="score-source"></span><span class="score-value"></span></span>
+          </span>
+        </button>
       </li>
     </template>
   </body>

@@ -31,7 +31,7 @@ reads the daily JSON feeds the job publishes to AWS (S3 + CloudFront).
 flowchart LR
     S[EventBridge Scheduler<br/>series 06:00 · movies 06:15<br/>America/Sao_Paulo] --> L[Lambda<br/>streaming_top_series]
     L -->|discover + details| T[(TMDB API<br/>JustWatch data)]
-    L -->|Apple TV catalog dates| J[(JustWatch public release timeline)]
+    L -->|Apple TV catalog dates| J[(JustWatch subscription catalog)]
     L -->|title.ratings.tsv.gz| I[(IMDb datasets)]
     L -->|diff: add / remove| M[(MDBList API<br/>StreammySeries +<br/>StreammyMovies)]
     L -->|daily snapshot| B[(S3<br/>audit trail)]
@@ -47,7 +47,7 @@ flowchart LR
 For each provider the job:
 
 1. queries TMDB for candidates in the service's subscription catalog in Brazil, or uses the
-   JustWatch release timeline for titles and episodes added to Apple TV;
+   full JustWatch Apple TV subscription catalog and its offer dates, including licensed titles;
 2. fetches each candidate's details, including its IMDb id;
 3. looks up the **IMDb rating** in the official dataset and falls back to the TMDB score only
    when IMDb has none (titles with no score at all are discarded);
@@ -59,13 +59,21 @@ For each provider the job:
 
 | Rule | Series (`StreammySeries`) | Movies (`StreammyMovies`) |
 | --- | --- | --- |
-| Recency | latest aired episodes; window starts at 14 days and widens 21 → 30 → 45 → … → 365 until 20 qualify (`WINDOW_STEPS_DAYS`) | latest releases; window widens 30 → 60 → 120 → 240 → 365 days until 20 qualify (`MOVIES_WINDOW_STEPS_DAYS`) |
+| Recency | latest aired episodes; window starts at 14 days and widens 21 → 30 → 45 → … → 365 until 20 qualify (`WINDOW_STEPS_DAYS`) | latest releases; window widens 30 → 60 → 120 → 240 → 365 days until 20 qualify (`MOVIES_WINDOW_STEPS_DAYS`), then 730 if Apple TV is still short |
 | Release date | last aired episode | regional **digital** release, else premiere (streaming originals) |
 | Minimum score (IMDb, TMDB fallback) | `6.0` (`MIN_VOTE`) | `5.0` (`MOVIES_MIN_SCORE`) |
 | Excluded genres | Reality (`EXCLUDED_GENRES=10764`) | Comedy (`MOVIES_EXCLUDED_GENRES=35`) |
 | Excluded franchises | Chicago, Law & Order / Lei & Ordem, NCIS (`EXCLUDED_TERMS`) | none |
 | Ranking | latest episode date, then score | availability date, then score |
 | Size | 20 per service in one list (`TOP_N`) | 20 per service in one list (`MOVIES_TOP_N`) |
+
+## Title details
+
+The daily job adds cast and artwork from TMDB, ratings and reviews from MDBList and TMDB,
+and Wikipedia links matched by TMDB person ID through Wikidata. A title opens in a dialog
+on all three tabs. The single trailer link opens a matching IMDb trailer when the IMDb
+suggestion result identifies one. Otherwise it opens the YouTube trailer supplied by TMDB
+or, if that is missing, a YouTube search for the title and year.
 
 ## Engineering highlights
 
@@ -93,7 +101,7 @@ For each provider the job:
   CloudFront enforces a strict CSP. When a provider fails, the feed keeps yesterday's section and
   marks it as stale instead of showing an empty row.
 - **12-factor configuration** with a `--dry-run` mode, available both locally and per invocation.
-- **Quality gates**: `ruff`, strict `mypy`, 81 unit tests (94% coverage), `terraform validate`,
+- **Quality gates**: `ruff`, strict `mypy`, unit tests with coverage reports, `terraform validate`,
   Dependabot.
 - **Cost**: one invocation a day sits comfortably within the AWS free tier.
 

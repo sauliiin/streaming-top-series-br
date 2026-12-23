@@ -34,6 +34,8 @@ jobs:
           rm -rf web/data
           sed -i "s#<meta name=\"feeds-base\" content=\"data/\" />#<meta name=\"feeds-base\" content=\"${FEEDS_BASE_URL}\" />#" web/index.html
           grep -q "content=\"${FEEDS_BASE_URL}\"" web/index.html
+          # Keep the HTML, CSS and imported modules on the same revision.
+          sed -i -E "s#\.(js|css)\"#.\1?v=${GITHUB_SHA}\"#g" web/index.html web/assets/*.js
           touch web/.nojekyll
 
       - uses: actions/configure-pages@v5
