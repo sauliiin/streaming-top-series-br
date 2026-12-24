@@ -53,12 +53,12 @@ class MovieListSyncServiceTest(unittest.TestCase):
         make_service(catalog, lists).run([PROVIDERS["netflix"], PROVIDERS["prime"]])
         self.assertEqual(lists.items_of("StreammyMovies"), {1, 2, 3, 4, 5})
 
-    def test_imdb_rating_overrides_tmdb_for_the_cut(self):
-        catalog = FakeMovieCatalog({"netflix": [make_movie(1, vote=8.0, imdb_id="tt1"), make_movie(2, vote=6.0)]})
-        ratings = FakeRatings({"tt1": (4.2, 5000)})  # IMDb rejects what TMDB would accept
+    def test_only_imdb_ratings_count(self):
+        catalog = FakeMovieCatalog({"netflix": [make_movie(i, vote=8.0, imdb_id=f"tt{i}") for i in (1, 2, 3)]})
+        ratings = FakeRatings({"tt1": (4.2, 5000), "tt2": (6.0, 10)})  # TMDB would accept all three
         report = make_service(catalog, ratings=ratings).run([PROVIDERS["netflix"]])
         self.assertEqual([row["tmdb_id"] for row in report.providers[0].selected], [2])
-        self.assertEqual(report.providers[0].rejected, {"low_score": 1})
+        self.assertEqual(report.providers[0].rejected, {"low_score": 1, "no_rating": 1})
 
     def test_rotation_and_idempotency(self):
         catalog = FakeMovieCatalog({"netflix": movies(range(1, 6))})

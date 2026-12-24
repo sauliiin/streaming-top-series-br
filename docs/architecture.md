@@ -32,7 +32,7 @@ case is tested with in-memory fakes of its ports. Adapters are tested against a 
 
 ```
 for provider in providers:                       # failures are isolated per provider
-    candidates = catalog.recent_shows(provider)  # TMDB discover + details
+    candidates = catalog.recent_shows(provider)  # JustWatch catalog dates + TMDB details
     selection  = select_top(candidates)          # filter -> rank -> top N (deterministic)
     list       = lists.ensure_list(name)         # find the static list or create it (public)
     diff       = desired - current, current - desired

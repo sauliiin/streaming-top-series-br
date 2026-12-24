@@ -2,6 +2,9 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-17
+- **Amended:** 2026-12-24. Titles without an IMDb rating are now rejected (`no_rating`) instead of
+  using the TMDB score, which often rests on one or two votes. TMDB scores remain only with
+  `IMDB_RATINGS=false`.
 
 ## Context
 

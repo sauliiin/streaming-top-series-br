@@ -1,5 +1,6 @@
 from .models import (
     COMEDY_GENRE_ID,
+    DOCUMENTARY_GENRE_ID,
     PROVIDERS,
     REALITY_GENRE_ID,
     Episode,
@@ -25,6 +26,7 @@ from .selection import (
 
 __all__ = [
     "COMEDY_GENRE_ID",
+    "DOCUMENTARY_GENRE_ID",
     "PROVIDERS",
     "REALITY_GENRE_ID",
     "Episode",

@@ -1,6 +1,7 @@
 import unittest
 
 from streaming_top_series.domain import (
+    DOCUMENTARY_GENRE_ID,
     REALITY_GENRE_ID,
     RejectionReason,
     SelectionCriteria,
@@ -28,8 +29,9 @@ class RejectionReasonTest(unittest.TestCase):
             self.reason(make_show(3, name="X", original_name="NCIS: Origins")), RejectionReason.EXCLUDED_TERM
         )
 
-    def test_reality_genre_is_excluded(self):
-        self.assertEqual(self.reason(make_show(1, genres=[REALITY_GENRE_ID])), RejectionReason.EXCLUDED_GENRE)
+    def test_reality_and_documentary_genres_are_excluded(self):
+        for genre in (REALITY_GENRE_ID, DOCUMENTARY_GENRE_ID):
+            self.assertEqual(self.reason(make_show(1, genres=[18, genre])), RejectionReason.EXCLUDED_GENRE)
 
     def test_score_below_minimum_or_missing_is_rejected(self):
         self.assertEqual(self.reason(make_show(1, vote=5.9)), RejectionReason.LOW_SCORE)

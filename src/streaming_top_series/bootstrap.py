@@ -19,7 +19,7 @@ from .application.genre_picks import GenrePicks
 from .application.recommendations import RecommendationsSyncService
 from .infrastructure.http_client import JsonHttpClient
 from .infrastructure.imdb_ratings import ImdbDatasetRatings
-from .infrastructure.justwatch_releases import JUSTWATCH_BASE_URL, JustWatchAppleReleases
+from .infrastructure.justwatch_releases import JUSTWATCH_BASE_URL, JustWatchCatalog
 from .infrastructure.mdblist_repository import (
     MDBLIST_BASE_URL,
     MDBLIST_MAX_RETRIES,
@@ -141,8 +141,8 @@ def build_services(
         site = SiteFeedPublisher(site_store, now=lambda: dt.datetime.now(dt.UTC), log=log, enrich=details.enrich)
 
     common = {"today": today_in_brazil, "safety_min_selected": settings.safety_min_selected, "log": log}
-    apple_releases = JustWatchAppleReleases(JsonHttpClient(JUSTWATCH_BASE_URL, observer=observe))
-    movies = TmdbMovieCatalog(tmdb_http, apple_releases=apple_releases, workers=16)
+    justwatch = JustWatchCatalog(JsonHttpClient(JUSTWATCH_BASE_URL, observer=observe))
+    movies = TmdbMovieCatalog(tmdb_http, justwatch=justwatch, workers=16)
     recommendations = None
     if mdblist_http and ratings:
         movie_lists = list_repository("movies")
@@ -157,7 +157,7 @@ def build_services(
         )
     return Services(
         series=SeriesListSyncService(
-            TmdbShowCatalog(tmdb_http, apple_releases=apple_releases),
+            TmdbShowCatalog(tmdb_http, justwatch=justwatch, workers=16),
             list_repository("shows"),
             snapshots,
             criteria=settings.criteria,

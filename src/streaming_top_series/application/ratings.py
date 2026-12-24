@@ -12,13 +12,17 @@ FIRST_YEAR = 2016
 
 
 def with_imdb_ratings[TitleT: (Show, Movie)](titles: Sequence[TitleT], ratings: RatingsProvider | None) -> list[TitleT]:
+    """Without an IMDb rating a title counts as unrated: TMDB scores often rest on one or two votes."""
     if ratings is None:
         return list(titles)
     found = ratings.lookup(t.imdb_id for t in titles if t.imdb_id)
     enriched: list[TitleT] = []
     for title in titles:
         hit = found.get(title.imdb_id) if title.imdb_id else None
-        enriched.append(dataclasses.replace(title, imdb_rating=hit[0], imdb_votes=hit[1]) if hit else title)
+        if hit:
+            enriched.append(dataclasses.replace(title, imdb_rating=hit[0], imdb_votes=hit[1]))
+        else:
+            enriched.append(dataclasses.replace(title, vote_average=0.0, vote_count=0))
     return enriched
 
 

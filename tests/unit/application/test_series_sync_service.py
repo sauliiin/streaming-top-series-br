@@ -130,12 +130,13 @@ class SeriesListSyncServiceTest(unittest.TestCase):
         )
         self.assertEqual(report.failed, [])
 
-    def test_imdb_rating_drives_the_cut_with_tmdb_fallback(self):
+    def test_only_imdb_ratings_count(self):
         shows = [make_show(1, vote=9.0, imdb_id="tt1"), make_show(2, vote=7.5, imdb_id="tt2"), make_show(3, vote=7.2)]
         ratings = FakeRatings({"tt1": (5.9, 900), "tt2": (8.4, 1200)})
         report = series_service(FakeCatalog({"netflix": shows}), ratings=ratings).run([NETFLIX])
         rows = report.providers[0].selected
-        self.assertEqual([(r["tmdb_id"], r["score_source"]) for r in rows], [(2, "imdb"), (3, "tmdb")])
+        self.assertEqual([(r["tmdb_id"], r["score_source"]) for r in rows], [(2, "imdb")])
+        self.assertEqual(report.providers[0].rejected, {"low_score": 1, "no_rating": 1})
 
     def test_window_widens_until_there_is_a_top_20(self):
         recent = make_shows(range(1, 13))  # 12 series with an episode yesterday

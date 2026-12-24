@@ -18,7 +18,7 @@ from ..observability import json_logger, null_logger
 from ..settings import JOBS, Settings
 from .jobs import run_jobs
 
-ATTRIBUTION = "Ratings: IMDb (with TMDB fallback). Streaming availability: JustWatch and TMDB."
+ATTRIBUTION = "Ratings: IMDb. Streaming availability: JustWatch and TMDB."
 TITLES = {"series": "Series", "movies": "Movies", "recommendations": "Recommendations"}
 
 

@@ -1,5 +1,6 @@
 import datetime as dt
 import unittest
+from unittest.mock import Mock
 
 from streaming_top_series.domain import PROVIDERS, MovieCriteria
 from streaming_top_series.infrastructure.http_client import HttpError
@@ -38,29 +39,16 @@ class TmdbMovieCatalogTest(unittest.TestCase):
         self.assertEqual(movie.primary_release_date, dt.date(2025, 12, 1))
         self.assertEqual(movie.imdb_id, "tt0000042")
 
-    def test_queries_digital_and_premiere_windows_and_caches_details(self):
-        http = FakeHttp(
-            {
-                ("GET", "/discover/movie"): lambda p: {
-                    "total_pages": 1,
-                    "results": [{"id": 1, "genre_ids": [28]}, {"id": 2, "genre_ids": [35]}],
-                },
-                ("GET", "/movie/1"): movie_details(1),
-            }
-        )
-        catalog = TmdbMovieCatalog(http)
-        criteria = MovieCriteria()
-        first = catalog.recent_movies(PROVIDERS["netflix"], criteria, START, TODAY)
-        catalog.recent_movies(PROVIDERS["netflix"], criteria, START - dt.timedelta(days=30), TODAY)
-
-        self.assertEqual([m.tmdb_id for m in first], [1])
-        discover = [c[2] for c in http.calls if c[1] == "/discover/movie"]
-        self.assertEqual(discover[0]["with_release_type"], 4)
-        self.assertEqual(discover[0]["region"], "BR")
-        self.assertEqual(discover[0]["without_genres"], "35")
-        self.assertIn("primary_release_date.gte", discover[1])
-        self.assertEqual(len([c for c in http.calls if c[1] == "/movie/1"]), 1, "details must be cached")
-        self.assertFalse([c for c in http.calls if c[1] == "/movie/2"], "comedies must not be fetched")
+    def test_uses_the_catalog_date_whatever_the_release_date_and_caches_details(self):
+        justwatch = Mock()
+        justwatch.recent.return_value = {1: START}
+        http = FakeHttp({("GET", "/movie/1"): movie_details(1, release="1998-01-01", br_digital=())})
+        catalog = TmdbMovieCatalog(http, justwatch=justwatch)
+        for _ in range(2):
+            (movie,) = catalog.recent_movies(PROVIDERS["netflix"], MovieCriteria(), START, TODAY)
+        self.assertEqual(movie.release_in(START, TODAY), (START, "catalog"))
+        justwatch.recent.assert_called_with("netflix", "movie", "BR", START, TODAY)
+        self.assertEqual(len(http.calls), 1, "details must be cached")
 
     def test_show_imdb_id_comes_from_external_ids(self):
         show = show_from_details({"id": 1, "name": "X", "external_ids": {"imdb_id": "tt123"}})

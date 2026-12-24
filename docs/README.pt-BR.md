@@ -2,12 +2,12 @@
 
 Job serverless que roda toda manhã e mantém listas públicas no **MDBList** com as novidades da
 **Netflix**, da **HBO Max**, do **Prime Video** e do **Apple TV** no Brasil. As notas vêm do
-**IMDb**, com o TMDB como alternativa:
+**IMDb**:
 
 - **Séries:** uma lista única, a [**StreammySeries**](https://mdblist.com/lists/mestreyodarossi/streammyseries),
-  com até 20 séries bem avaliadas por serviço.
+  com as 20 séries que entraram por último no catálogo de cada serviço ou ganharam temporada nova.
 - **Filmes:** uma lista única, a [**StreammyMovies**](https://mdblist.com/lists/mestreyodarossi/streammymovies),
-  com até 20 lançamentos recentes por serviço. Os critérios são nota ≥ 5,0, sem filmes sem nota
+  com os 20 filmes que entraram por último no catálogo de cada serviço, de qualquer ano. Os critérios são nota ≥ 5,0, sem filmes sem nota
   e sem comédia.
 
 As listas podem ser usadas no Stremio, no Kodi, no Plex e em outras integrações.
@@ -16,17 +16,16 @@ As listas podem ser usadas no Stremio, no Kodi, no Plex e em outras integraçõe
 
 1. O **EventBridge Scheduler** dispara a Lambda às 06:00 para as séries e às 06:15 para os filmes
    (horário de Brasília).
-2. A Lambda consulta o **TMDB**, cujos dados de disponibilidade vêm do JustWatch. Ela busca séries
-   do catálogo por assinatura de cada serviço com episódio exibido nos últimos 14 dias. Se não
-   houver 20 séries elegíveis, a janela é ampliada (21, 30, 45… até 365 dias) até completar 20.
-   Para o Apple TV, a seleção de filmes e séries usa as datas de chegada à assinatura no
-   JustWatch. A consulta percorre o catálogo completo, incluindo títulos licenciados.
-   Se um ano de lançamentos não bastar para completar os 20 filmes, a busca chega a dois anos.
+2. A Lambda lê no **JustWatch** o catálogo completo por assinatura de cada serviço e separa os
+   títulos que entraram há pouco. A data de lançamento não conta. Nas séries, uma temporada nova
+   conta como entrada. A janela começa em 14 dias para séries e 30 para filmes, e é ampliada até
+   365 dias se não houver 20 títulos elegíveis. Para os filmes do Apple TV, chega a dois anos.
+   Os detalhes de cada título vêm do **TMDB**.
 3. Aplica os critérios:
-   - nota IMDb ≥ 6,0, com a do TMDB como fallback, excluindo séries sem nota;
-   - sem reality shows;
+   - nota IMDb ≥ 6,0, excluindo séries sem nota no IMDb;
+   - sem reality shows nem documentários;
    - sem as franquias Chicago, Law & Order / Lei & Ordem e NCIS.
-4. Ordena as séries pela data do episódio mais recente ou pela data de chegada ao Apple TV.
+4. Ordena os títulos pela data de entrada no catálogo.
    A nota desempata, e entram até 20 títulos por serviço.
 5. Sincroniza os títulos sem duplicatas no MDBList e embaralha a ordem a cada dia. Reexecuções
    no mesmo dia preservam a ordem quando a seleção é a mesma.

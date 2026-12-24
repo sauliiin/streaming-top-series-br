@@ -3,7 +3,7 @@ import unittest
 
 from streaming_top_series.application import SiteFeedPublisher
 from streaming_top_series.domain import PROVIDERS
-from streaming_top_series.infrastructure.justwatch_releases import JustWatchAppleReleases
+from streaming_top_series.infrastructure.justwatch_releases import MAX_TITLES, YEARS, JustWatchCatalog
 from streaming_top_series.infrastructure.tmdb_catalog import TmdbMovieCatalog, TmdbShowCatalog
 from tests.support.fakes import TODAY, FakeHttp, movie_service, series_service
 from tests.unit.application.test_site_feed import InMemorySiteStore
@@ -33,7 +33,7 @@ class JustWatchReleasesTest(unittest.TestCase):
             return {"data": {"popularTitles": page(edges)}}
 
         justwatch = FakeHttp({("POST", "/graphql"): catalog})
-        releases = JustWatchAppleReleases(justwatch)
+        releases = JustWatchCatalog(justwatch)
         tmdb = FakeHttp(
             {
                 ("GET", "/movie/1"): {
@@ -46,8 +46,8 @@ class JustWatchReleasesTest(unittest.TestCase):
             }
         )
         apple = PROVIDERS["apple"]
-        movies = movie_service(TmdbMovieCatalog(tmdb, apple_releases=releases)).run([apple], dry_run=True)
-        series = series_service(TmdbShowCatalog(tmdb, apple_releases=releases)).run([apple], dry_run=True)
+        movies = movie_service(TmdbMovieCatalog(tmdb, justwatch=releases)).run([apple], dry_run=True)
+        series = series_service(TmdbShowCatalog(tmdb, justwatch=releases)).run([apple], dry_run=True)
         publisher = SiteFeedPublisher(InMemorySiteStore(), now=lambda: dt.datetime(2026, 11, 17, tzinfo=dt.UTC))
 
         (movie_item,) = publisher.publish(movies)["providers"][0]["items"]
@@ -55,7 +55,7 @@ class JustWatchReleasesTest(unittest.TestCase):
         self.assertEqual((movie_item["year"], movie_item["date"], movie_item["label"]), (2002, "2026-11-16", "catalog"))
         self.assertEqual((show_item["date"], show_item["label"]), ("2026-11-15", "No catálogo"))
         self.assertEqual([call[1] for call in tmdb.calls], ["/movie/1", "/tv/3"])
-        self.assertEqual(len(justwatch.calls), 2)
+        self.assertEqual(len(justwatch.calls), 2 * len(YEARS))
 
     def test_full_catalog_is_cached_when_window_widens_and_future_offers_are_ignored(self):
         def catalog(payload):
@@ -66,11 +66,25 @@ class JustWatchReleasesTest(unittest.TestCase):
             return {"data": {"popularTitles": page(edges, "more")}}
 
         http = FakeHttp({("POST", "/graphql"): catalog})
-        releases = JustWatchAppleReleases(http)
+        releases = JustWatchCatalog(http)
         yesterday = TODAY - dt.timedelta(days=1)
-        self.assertEqual(releases.recent("movie", "BR", yesterday, TODAY), {1: yesterday, 2: yesterday})
-        self.assertEqual(len(releases.recent("movie", "BR", TODAY - dt.timedelta(days=180), TODAY)), 3)
-        self.assertEqual(len(http.calls), 2)
+        self.assertEqual(releases.recent("apple", "movie", "BR", yesterday, TODAY), {1: yesterday, 2: yesterday})
+        self.assertEqual(len(releases.recent("apple", "movie", "BR", TODAY - dt.timedelta(days=180), TODAY)), 3)
+        self.assertEqual(len(http.calls), 2 * len(YEARS))
+
+    def test_splits_the_years_when_justwatch_would_truncate_the_catalog(self):
+        def catalog(payload):
+            variables = payload["variables"]
+            self.assertEqual(variables["packages"], ["nfx"])
+            low, high = variables["years"]["min"], variables["years"]["max"]
+            size = MAX_TITLES if (low, high) == (2017, 2019) else 1
+            return {"data": {"popularTitles": page([title(low * 10_000 + i, "2026-11-16") for i in range(size)])}}
+
+        http = FakeHttp({("POST", "/graphql"): catalog})
+        dates = JustWatchCatalog(http).recent("netflix", "movie", "BR", TODAY - dt.timedelta(days=30), TODAY)
+        asked = [(c[2]["variables"]["years"]["min"], c[2]["variables"]["years"]["max"]) for c in http.calls]
+        self.assertCountEqual(asked, [*YEARS, (2017, 2018), (2019, 2019)])
+        self.assertEqual(len(dates), len(YEARS) + 1)
 
     def test_fills_twenty_after_exclusions_including_older_arrivals(self):
         edges = [title(i, "2026-11-16") for i in range(20)] + [title(20, "2025-10-01"), title(21, "2025-09-01")]
@@ -78,9 +92,9 @@ class JustWatchReleasesTest(unittest.TestCase):
         tmdb = FakeHttp(
             {("GET", f"/movie/{i}"): {"id": i, "title": str(i), "vote_average": 3 if i == 1 else 8} for i in range(22)}
         )
-        catalog = TmdbMovieCatalog(tmdb, apple_releases=JustWatchAppleReleases(http))
+        catalog = TmdbMovieCatalog(tmdb, justwatch=JustWatchCatalog(http))
         report = movie_service(catalog).run([PROVIDERS["apple"]], dry_run=True)
         rows = report.providers[0].selected
         self.assertEqual(len(rows), 20)
         self.assertEqual(rows[-1]["tmdb_id"], 20)
-        self.assertEqual(len(http.calls), 1)
+        self.assertEqual(len(http.calls), len(YEARS))

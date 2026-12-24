@@ -1,15 +1,8 @@
 """TMDB adapters implementing the ShowCatalog and MovieCatalog ports.
 
-Series:
-  1. /discover/tv  -> provider's flat-rate series in the region with at least one
-     episode aired inside the window, excluding blocked genres, by popularity.
-  2. /tv/{id}?append_to_response=external_ids -> episodes, score, genres, IMDb id.
-Movies (TMDB availability is approximated by release dates):
-  1. /discover/movie with a regional DIGITAL release (type 4) inside the window, plus
-     /discover/movie with the primary release inside the window (streaming originals).
-  2. /movie/{id}?append_to_response=release_dates -> IMDb id, regional digital date.
-
-Apple TV uses the JustWatch release timeline and TMDB title details for both media types.
+1. JustWatch -> titles that joined the provider's subscription catalog inside the window,
+   whatever their release date. For series, a new season counts as an arrival.
+2. /tv/{id} or /movie/{id} -> IMDb id, score, genres, episodes and page details.
 """
 
 from __future__ import annotations
@@ -21,10 +14,10 @@ from collections import Counter
 from dataclasses import replace
 from typing import Any, Protocol
 
-from ..domain import Episode, Movie, MovieCriteria, Provider, SelectionCriteria, Show, matches_excluded_term
+from ..domain import Episode, Movie, MovieCriteria, Provider, SelectionCriteria, Show
 from ..domain.models import CastMember, Review, TitleDetails
 from .http_client import HttpError
-from .justwatch_releases import JustWatchAppleReleases, MediaKind
+from .justwatch_releases import JustWatchCatalog, MediaKind
 
 TMDB_BASE_URL = "https://api.themoviedb.org/3"
 DIGITAL_RELEASE_TYPE = 4
@@ -165,15 +158,13 @@ class _TmdbBase:
         http: HttpGetter,
         *,
         language: str = "pt-BR",
-        max_pages: int = 10,
         workers: int = 8,
-        apple_releases: JustWatchAppleReleases | None = None,
+        justwatch: JustWatchCatalog | None = None,
     ) -> None:
         self._http = http
         self._language = language
-        self._max_pages = max_pages
         self._workers = workers
-        self._apple_releases = apple_releases
+        self._justwatch = justwatch
         # Widening windows re-discover the same titles; details are fetched once per run.
         self._details_cache: dict[str, Any] = {}
         self._lock = threading.Lock()
@@ -203,26 +194,16 @@ class _TmdbBase:
             self._details_cache[path] = data
         return data
 
-    def _discover(self, kind: str, params: dict[str, Any]) -> list[dict[str, Any]]:
-        results: list[dict[str, Any]] = []
-        page, total_pages = 1, 1
-        while page <= min(total_pages, self._max_pages):
-            data = self._http.get(f"/discover/{kind}", {**params, "page": page}) or {}
-            total_pages = int(data.get("total_pages") or 1)
-            results.extend(data.get("results") or [])
-            page += 1
-        return results
-
     def _parallel(self, fn: Any, items: list[Any]) -> list[Any]:
         with concurrent.futures.ThreadPoolExecutor(max_workers=self._workers) as pool:
             return list(pool.map(fn, items))
 
-    def _apple_details(
-        self, kind: MediaKind, region: str, start: dt.date, end: dt.date
+    def _catalog_details(
+        self, provider: Provider, kind: MediaKind, region: str, start: dt.date, end: dt.date
     ) -> list[tuple[dict[str, Any], dt.date]]:
-        if self._apple_releases is None:
-            raise RuntimeError("The Apple TV release timeline is not configured")
-        dates = self._apple_releases.recent(kind, region, start, end)
+        if self._justwatch is None:
+            raise RuntimeError("The JustWatch catalog is not configured")
+        dates = self._justwatch.recent(provider.key, kind, region, start, end)
         details = self._parallel(self._details_if_found, list(dates))
         return [(data, date) for data, date in zip(details, dates.values(), strict=True) if data]
 
@@ -239,37 +220,12 @@ class _TmdbBase:
 
 
 class TmdbShowCatalog(_TmdbBase):
-    def discover(self, provider: Provider, criteria: SelectionCriteria, today: dt.date) -> list[dict[str, Any]]:
-        start, end = criteria.window(today)
-        params: dict[str, Any] = {
-            "watch_region": criteria.region,
-            "with_watch_providers": provider.tmdb_id,
-            "with_watch_monetization_types": "flatrate",
-            "air_date.gte": start.isoformat(),
-            "air_date.lte": end.isoformat(),
-            "sort_by": "popularity.desc",
-            "language": self._language,
-        }
-        if criteria.excluded_genres:
-            params["without_genres"] = "|".join(str(g) for g in sorted(criteria.excluded_genres))
-        return self._discover("tv", params)
-
     def recent_shows(self, provider: Provider, criteria: SelectionCriteria, today: dt.date) -> list[Show]:
-        if provider.key == "apple":
-            start, end = criteria.window(today)
-            return [
-                replace(show_from_details(data), catalog_date=date)
-                for data, date in self._apple_details("tv", criteria.region, start, end)
-            ]
-        candidates = [
-            raw
-            for raw in self.discover(provider, criteria, today)
-            # Drop early what the domain would reject anyway: fewer /tv/{id} calls.
-            if not matches_excluded_term(raw.get("name") or "", raw.get("original_name") or "", criteria.excluded_terms)
+        start, end = criteria.window(today)
+        return [
+            replace(show_from_details(data), catalog_date=date)
+            for data, date in self._catalog_details(provider, "tv", criteria.region, start, end)
         ]
-        ids = list(dict.fromkeys(int(raw["id"]) for raw in candidates))
-        details = self._parallel(self._details, ids)
-        return [show_from_details(d) for d in details if d]
 
     def _details(self, tmdb_id: int) -> Any:
         return self._cached_get(f"/tv/{tmdb_id}", "external_ids,content_ratings,aggregate_credits")
@@ -317,43 +273,10 @@ class TmdbMovieCatalog(_TmdbBase):
         return [movie_from_details(data, "BR") for data in self._parallel(self._details_if_found, ids) if data]
 
     def recent_movies(self, provider: Provider, criteria: MovieCriteria, start: dt.date, end: dt.date) -> list[Movie]:
-        if provider.key == "apple":
-            return [
-                replace(movie_from_details(data, criteria.region), catalog_date=date)
-                for data, date in self._apple_details("movie", criteria.region, start, end)
-            ]
-        base: dict[str, Any] = {
-            "watch_region": criteria.region,
-            "with_watch_providers": provider.tmdb_id,
-            "with_watch_monetization_types": "flatrate",
-            "sort_by": "primary_release_date.desc",
-            "language": self._language,
-        }
-        if criteria.excluded_genres:
-            base["without_genres"] = "|".join(str(g) for g in sorted(criteria.excluded_genres))
-        digital = self._discover(
-            "movie",
-            {
-                **base,
-                "region": criteria.region,
-                "with_release_type": DIGITAL_RELEASE_TYPE,
-                "release_date.gte": start.isoformat(),
-                "release_date.lte": end.isoformat(),
-            },
-        )
-        premieres = self._discover(
-            "movie",
-            {**base, "primary_release_date.gte": start.isoformat(), "primary_release_date.lte": end.isoformat()},
-        )
-        ids = list(
-            dict.fromkeys(
-                int(raw["id"])
-                for raw in digital + premieres
-                if not set(raw.get("genre_ids") or []) & criteria.excluded_genres
-            )
-        )
-        details = self._parallel(self._details, ids)
-        return [movie_from_details(d, criteria.region) for d in details if d]
+        return [
+            replace(movie_from_details(data, criteria.region), catalog_date=date)
+            for data, date in self._catalog_details(provider, "movie", criteria.region, start, end)
+        ]
 
     def _details(self, tmdb_id: int) -> Any:
         return self._cached_get(f"/movie/{tmdb_id}", "release_dates,credits")

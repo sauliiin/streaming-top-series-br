@@ -6,6 +6,7 @@ import datetime as dt
 from dataclasses import dataclass, field
 
 REALITY_GENRE_ID = 10764
+DOCUMENTARY_GENRE_ID = 99
 COMEDY_GENRE_ID = 35
 
 
@@ -32,7 +33,7 @@ class Rating:
 
 
 def effective_rating(imdb_rating: float | None, imdb_votes: int, tmdb_rating: float, tmdb_votes: int) -> Rating | None:
-    """IMDb is the primary score; TMDB is only a fallback. No score at all -> None."""
+    """IMDb when known. The TMDB score only remains when IMDb ratings are disabled (IMDB_RATINGS=false)."""
     if imdb_rating is not None and imdb_votes > 0:
         return Rating(imdb_rating, imdb_votes, "imdb")
     if tmdb_rating > 0:
@@ -153,7 +154,7 @@ class SelectionCriteria:
     min_vote: float = 6.0
     min_vote_count: int = 0
     excluded_terms: tuple[str, ...] = ("chicago", "lei & ordem", "law & order", "ncis")
-    excluded_genres: frozenset[int] = field(default_factory=lambda: frozenset({REALITY_GENRE_ID}))
+    excluded_genres: frozenset[int] = field(default_factory=lambda: frozenset({REALITY_GENRE_ID, DOCUMENTARY_GENRE_ID}))
     # There must always be a Top N: when the first window has fewer than top_n eligible
     # series, it widens step by step, which yields the N most recently aired ones.
     window_steps_days: tuple[int, ...] = (14, 21, 30, 45, 60, 90, 180, 365)

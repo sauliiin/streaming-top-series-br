@@ -12,13 +12,7 @@ const FEEDS = {
 const PROVIDER_ORDER = ["netflix", "hbo", "prime", "apple"];
 const SKELETON_CARDS = 8;
 
-const CRITERIA = {
-  recomendados: "Filmes de 2016 em diante · nota IMDb acima de 5,0.",
-  filmes:
-    "Até 20 lançamentos por serviço · nota IMDb ≥ 5,0 · sem comédias. No Apple TV, vale a data de chegada ao catálogo.",
-  series:
-    "Até 20 séries por serviço · nota IMDb ≥ 6,0 · sem reality shows. No Apple TV, vale a data de chegada ao catálogo.",
-};
+const CRITERIA = { recomendados: "Filmes de 2016 em diante · nota IMDb acima de 5,0." };
 
 const MOVIE_LABELS = { catalog: "No catálogo", digital: "Lançamento digital", premiere: "Estreia" };
 
@@ -170,7 +164,7 @@ function renderProvider(section, kind) {
 
 function renderCriteria(feed) {
   const criteria = $("#criteria");
-  criteria.replaceChildren(CRITERIA[state.kind]);
+  criteria.replaceChildren(CRITERIA[state.kind] ?? "");
   if (feed.list_url) {
     const link = el("a", "list-link", `Lista ${feed.list_name} no MDBList ↗`);
     link.href = feed.list_url;
@@ -198,7 +192,7 @@ async function render() {
   });
   panel.setAttribute("aria-labelledby", `tab-${state.kind}`);
   $$(".chip").forEach((chip) => chip.setAttribute("aria-pressed", String(chip.dataset.provider === state.provider)));
-  $("#criteria").textContent = CRITERIA[state.kind];
+  $("#criteria").textContent = CRITERIA[state.kind] ?? "";
   const recommendations = state.kind === "recomendados";
   $(".chips").hidden = recommendations;
   $("#catalog-lead").hidden = recommendations;

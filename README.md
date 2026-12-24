@@ -7,13 +7,12 @@
 ![License](https://img.shields.io/badge/license-MIT-green)
 
 A serverless job that, every morning, curates public **MDBList** lists from what is new on
-**Netflix**, **HBO Max**, **Prime Video** and **Apple TV** in Brazil. Scores come from **IMDb**,
-with TMDB as a fallback:
+**Netflix**, **HBO Max**, **Prime Video** and **Apple TV** in Brazil. Scores come from **IMDb**:
 
 - **Series:** a single list, [**StreammySeries**](https://mdblist.com/lists/mestreyodarossi/streammyseries),
-  with up to 20 series per service, ordered by latest episode or Apple TV catalog date.
+  with the 20 latest additions to each service's catalog. A new season counts as an addition.
 - **Movies:** a single list, [**StreammyMovies**](https://mdblist.com/lists/mestreyodarossi/streammymovies),
-  with up to 20 recent releases per service.
+  with the 20 latest additions to each service's catalog, whatever their release year.
 
 The lists can be consumed by Stremio, Kodi, Plex and other MDBList integrations.
 
@@ -31,7 +30,7 @@ reads the daily JSON feeds the job publishes to AWS (S3 + CloudFront).
 flowchart LR
     S[EventBridge Scheduler<br/>series 06:00 · movies 06:15<br/>America/Sao_Paulo] --> L[Lambda<br/>streaming_top_series]
     L -->|discover + details| T[(TMDB API<br/>JustWatch data)]
-    L -->|Apple TV catalog dates| J[(JustWatch subscription catalog)]
+    L -->|catalog arrival dates| J[(JustWatch subscription catalog)]
     L -->|title.ratings.tsv.gz| I[(IMDb datasets)]
     L -->|Public title comments| TKT[(Trakt)]
     L -->|diff: add / remove| M[(MDBList API<br/>StreammySeries +<br/>StreammyMovies)]
@@ -47,11 +46,10 @@ flowchart LR
 
 For each provider the job:
 
-1. queries TMDB for candidates in the service's subscription catalog in Brazil, or uses the
-   full JustWatch Apple TV subscription catalog and its offer dates, including licensed titles;
+1. reads the full subscription catalog in Brazil from JustWatch and keeps the titles that joined
+   it recently, whatever their release date;
 2. fetches each candidate's details, including its IMDb id;
-3. looks up the **IMDb rating** in the official dataset and falls back to the TMDB score only
-   when IMDb has none (titles with no score at all are discarded);
+3. looks up the **IMDb rating** in the official dataset and discards titles without one;
 4. applies the selection rules below, ranks the candidates and keeps the top 20;
 5. syncs unique titles to MDBList and sets a shuffled order seeded by the date in Brasília;
 6. stores the ranking and the diff as a JSON snapshot in S3.
@@ -60,12 +58,12 @@ For each provider the job:
 
 | Rule | Series (`StreammySeries`) | Movies (`StreammyMovies`) |
 | --- | --- | --- |
-| Recency | latest aired episodes; window starts at 14 days and widens 21 → 30 → 45 → … → 365 until 20 qualify (`WINDOW_STEPS_DAYS`) | latest releases; window widens 30 → 60 → 120 → 240 → 365 days until 20 qualify (`MOVIES_WINDOW_STEPS_DAYS`), then 730 if Apple TV is still short |
-| Release date | last aired episode | regional **digital** release, else premiere (streaming originals) |
-| Minimum score (IMDb, TMDB fallback) | `6.0` (`MIN_VOTE`) | `5.0` (`MOVIES_MIN_SCORE`) |
-| Excluded genres | Reality (`EXCLUDED_GENRES=10764`) | Comedy (`MOVIES_EXCLUDED_GENRES=35`) |
+| Recency | latest catalog arrivals; window starts at 14 days and widens 21 → 30 → 45 → … → 365 until 20 qualify (`WINDOW_STEPS_DAYS`) | latest catalog arrivals; window widens 30 → 60 → 120 → 240 → 365 days until 20 qualify (`MOVIES_WINDOW_STEPS_DAYS`), then 730 if Apple TV is still short |
+| Date used | when the show or its newest season **joined the subscription catalog** (JustWatch) | when the movie **joined the subscription catalog** (JustWatch), not its release |
+| Minimum IMDb score | `6.0` (`MIN_VOTE`) | `5.0` (`MOVIES_MIN_SCORE`) |
+| Excluded genres | Reality, documentary (`EXCLUDED_GENRES=10764,99`) | Comedy (`MOVIES_EXCLUDED_GENRES=35`) |
 | Excluded franchises | Chicago, Law & Order / Lei & Ordem, NCIS (`EXCLUDED_TERMS`) | none |
-| Ranking | latest episode date, then score | availability date, then score |
+| Ranking | catalog date, then score | catalog date, then score |
 | Size | 20 per service in one list (`TOP_N`) | 20 per service in one list (`MOVIES_TOP_N`) |
 
 ## Recommendations
@@ -108,7 +106,7 @@ Streammy uses Trakt but is not endorsed or certified by Trakt.
   titles), removals are suppressed so a public list is never wiped by an outage. A failure in one
   provider is isolated from the others, and any provider failure blocks removals from the shared
   list so that provider's titles are not evicted.
-- **IMDb-first scoring** using the official IMDb dataset: no API key, no rate limits. A
+- **IMDb scoring** using the official IMDb dataset: no API key, no rate limits. A
   streamed, filtered lookup keeps memory flat, and the file is cached for 20 h.
   See [ADR 0005](docs/adr/0005-imdb-ratings.md).
 - **Zero runtime dependencies**: standard library only (plus `boto3`, bundled with Lambda). The

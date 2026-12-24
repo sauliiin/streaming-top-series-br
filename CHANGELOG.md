@@ -13,6 +13,11 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Changed
 
+- `StreammyMovies` and `StreammySeries` rank every service by the date a title, or the newest season
+  of a show, joined its catalog, read from JustWatch, instead of release and episode dates.
+- `StreammySeries` excludes documentaries.
+- Series and movies without an IMDb rating are rejected; the TMDB score is no longer a fallback.
+- The website no longer shows the selection criteria of the movie and series tabs.
 - Lambda memory raised to 1,024 MB for the larger set of candidates.
 
 ## [0.2.0] - 2026-11-17

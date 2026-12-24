@@ -1,4 +1,6 @@
+import datetime as dt
 import unittest
+from unittest.mock import Mock
 
 from streaming_top_series.domain import PROVIDERS, SelectionCriteria
 from streaming_top_series.infrastructure.tmdb_catalog import TmdbShowCatalog, show_from_details
@@ -20,27 +22,15 @@ def tv_details(tmdb_id, name, air_date="2026-11-15", vote=8.1):
 
 
 class TmdbShowCatalogTest(unittest.TestCase):
-    def test_discover_params_pagination_and_early_exclusion(self):
-        pages = {
-            1: {"total_pages": 2, "results": [{"id": 1, "name": "Kept"}, {"id": 2, "name": "Chicago P.D."}]},
-            2: {"total_pages": 2, "results": [{"id": 3, "name": "Other"}, {"id": 1, "name": "Kept"}]},
-        }
-        http = FakeHttp(
-            {
-                ("GET", "/discover/tv"): lambda params: pages[params["page"]],
-                ("GET", "/tv/1"): tv_details(1, "Kept"),
-                ("GET", "/tv/3"): tv_details(3, "Other"),
-            }
-        )
-        shows = TmdbShowCatalog(http).recent_shows(PROVIDERS["hbo"], SelectionCriteria(), TODAY)
-
-        self.assertEqual(sorted(s.tmdb_id for s in shows), [1, 3])
-        discover = next(call[2] for call in http.calls if call[1] == "/discover/tv")
-        self.assertEqual(discover["with_watch_providers"], 1899)
-        self.assertEqual(discover["watch_region"], "BR")
-        self.assertEqual(discover["air_date.gte"], "2026-11-03")
-        self.assertEqual(discover["without_genres"], "10764")
-        self.assertFalse([c for c in http.calls if c[1] == "/tv/2"], "excluded shows must not be fetched")
+    def test_uses_the_catalog_date_instead_of_the_latest_episode(self):
+        arrival = TODAY - dt.timedelta(days=2)
+        justwatch = Mock()
+        justwatch.recent.return_value = {1: arrival}
+        http = FakeHttp({("GET", "/tv/1"): tv_details(1, "Old show", air_date="2009-01-01")})
+        catalog = TmdbShowCatalog(http, justwatch=justwatch)
+        (show,) = catalog.recent_shows(PROVIDERS["hbo"], SelectionCriteria(), TODAY)
+        self.assertEqual(show.recent_date, arrival)
+        justwatch.recent.assert_called_once_with("hbo", "tv", "BR", TODAY - dt.timedelta(days=14), TODAY)
 
     def test_maps_details_to_domain(self):
         show = show_from_details(tv_details(42, "DOC"))
@@ -52,17 +42,13 @@ class TmdbShowCatalogTest(unittest.TestCase):
         self.assertIsNone(show_from_details({"id": 1, "name": "X", "last_episode_to_air": None}).last_episode)
 
     def test_details_are_fetched_once_across_widening_windows(self):
-        http = FakeHttp(
-            {
-                ("GET", "/discover/tv"): {"total_pages": 1, "results": [{"id": 1, "name": "Kept"}]},
-                ("GET", "/tv/1"): tv_details(1, "Kept"),
-            }
-        )
-        catalog = TmdbShowCatalog(http)
+        justwatch = Mock()
+        justwatch.recent.return_value = {1: TODAY}
+        http = FakeHttp({("GET", "/tv/1"): tv_details(1, "Kept")})
+        catalog = TmdbShowCatalog(http, justwatch=justwatch)
         for days in (14, 21, 30):
             catalog.recent_shows(PROVIDERS["prime"], SelectionCriteria(window_days=days), TODAY)
-        self.assertEqual(len([c for c in http.calls if c[1] == "/tv/1"]), 1)
-        self.assertEqual(len([c for c in http.calls if c[1] == "/discover/tv"]), 3)
+        self.assertEqual(len(http.calls), 1)
 
 
 if __name__ == "__main__":
