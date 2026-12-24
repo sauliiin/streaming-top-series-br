@@ -32,7 +32,7 @@ class RecommendationsTest(unittest.TestCase):
         routes["GET", "/movie/2/similar"] = page([130])
         routes["GET", "/movie/3/recommendations"] = page([201, 202, 203])
         http = FakeHttp(routes)
-        ids = recommendation_ids(MdblistWatchHistory(http), TmdbMovieCatalog(http))
+        ids = recommendation_ids(MdblistWatchHistory(http).watched_titles(), TmdbMovieCatalog(http))
         self.assertEqual(ids, [*range(100, 120), 130])
 
     def test_sync_and_feed_use_strict_imdb_and_inclusive_year_without_duplicates(self):

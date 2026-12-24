@@ -2,6 +2,7 @@ import datetime as dt
 import unittest
 
 from streaming_top_series.domain import PROVIDERS, MovieCriteria
+from streaming_top_series.infrastructure.http_client import HttpError
 from streaming_top_series.infrastructure.tmdb_catalog import TmdbMovieCatalog, movie_from_details, show_from_details
 from tests.support.fakes import TODAY, FakeHttp
 
@@ -89,6 +90,35 @@ class TmdbMovieCatalogTest(unittest.TestCase):
         self.assertEqual(movie.details.runtime, 115)
         self.assertEqual(movie.details.directors, ("Diretora",))
         self.assertEqual(movie.details.cast[0].character, "Protagonista")
+
+    def test_related_movies_filters_by_genre_and_year_and_ranks_by_number_of_seeds(self):
+        def row(tmdb_id, genre=27, date="2016-01-01"):
+            return {"id": tmdb_id, "poster_path": "/p", "genre_ids": [genre], "release_date": date}
+
+        def gone(_):
+            raise HttpError("GET", "/movie/3/recommendations", 404, "not found")
+
+        empty = {"results": []}
+        http = FakeHttp(
+            {
+                ("GET", "/movie/1/recommendations"): {
+                    "results": [row(10), row(11, 878), row(12, 35), row(13, date="2015-12-31"), row(14, date="")]
+                },
+                ("GET", "/movie/1/similar"): {"results": [row(10)]},
+                ("GET", "/movie/2/recommendations"): {"results": [row(11, 878)]},
+                ("GET", "/movie/2/similar"): empty,
+                ("GET", "/movie/3/recommendations"): gone,
+            }
+        )
+        related = TmdbMovieCatalog(http).related_movies([1, 2, 3], frozenset({27, 878}), 2016)
+        self.assertEqual(related, [11, 10])
+
+    def test_movie_details_skips_titles_removed_from_tmdb(self):
+        def gone(_):
+            raise HttpError("GET", "/movie/8", 404, "not found")
+
+        http = FakeHttp({("GET", "/movie/7"): movie_details(7), ("GET", "/movie/8"): gone})
+        self.assertEqual([m.tmdb_id for m in TmdbMovieCatalog(http).movie_details([7, 8])], [7])
 
 
 if __name__ == "__main__":

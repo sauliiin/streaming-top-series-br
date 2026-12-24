@@ -17,6 +17,7 @@ from __future__ import annotations
 import concurrent.futures
 import datetime as dt
 import threading
+from collections import Counter
 from dataclasses import replace
 from typing import Any, Protocol
 
@@ -222,20 +223,19 @@ class _TmdbBase:
         if self._apple_releases is None:
             raise RuntimeError("The Apple TV release timeline is not configured")
         dates = self._apple_releases.recent(kind, region, start, end)
-
-        def get_details(tmdb_id: int) -> Any:
-            try:
-                return self._details(tmdb_id)
-            except HttpError as exc:
-                if exc.status != 404:
-                    raise
-                return None  # JustWatch can still reference a title removed from TMDB.
-
-        details = self._parallel(get_details, list(dates))
+        details = self._parallel(self._details_if_found, list(dates))
         return [(data, date) for data, date in zip(details, dates.values(), strict=True) if data]
 
     def _details(self, tmdb_id: int) -> Any:
         raise NotImplementedError
+
+    def _details_if_found(self, tmdb_id: int) -> Any:
+        try:
+            return self._details(tmdb_id)
+        except HttpError as exc:
+            if exc.status != 404:
+                raise
+            return None  # JustWatch and stored picks can still reference a title removed from TMDB.
 
 
 class TmdbShowCatalog(_TmdbBase):
@@ -277,9 +277,31 @@ class TmdbShowCatalog(_TmdbBase):
 
 class TmdbMovieCatalog(_TmdbBase):
     def movie_neighbours(self, tmdb_id: int) -> list[int]:
+        return [int(item["id"]) for item in self._neighbours(tmdb_id)]
+
+    def related_movies(self, seeds: list[int], genres: frozenset[int], first_year: int) -> list[int]:
+        def neighbours(seed: int) -> list[dict[str, Any]]:
+            try:
+                return self._neighbours(seed)
+            except HttpError as exc:
+                if exc.status != 404:
+                    raise
+                return []  # MDBList can still reference a title removed from TMDB.
+
+        support = Counter(
+            int(item["id"])
+            for row in self._parallel(neighbours, seeds)
+            for item in row
+            if genres & set(item.get("genre_ids") or [])
+            and (released := _parse_date(item.get("release_date")))
+            and released.year >= first_year
+        )
+        return [tmdb_id for tmdb_id, _ in support.most_common()]
+
+    def _neighbours(self, tmdb_id: int) -> list[dict[str, Any]]:
         # Match the app's first page from each endpoint, preferring recommendations.
         seen: set[int] = set()
-        ids = []
+        items = []
         for endpoint in ("recommendations", "similar"):
             page = self._http.get(f"/movie/{tmdb_id}/{endpoint}", {"language": self._language})
             for item in page["results"]:
@@ -288,11 +310,11 @@ class TmdbMovieCatalog(_TmdbBase):
                     continue
                 seen.add(candidate)
                 if (item.get("poster_path") or "").strip() and item.get("media_type", "movie") == "movie":
-                    ids.append(candidate)
-        return ids
+                    items.append(item)
+        return items
 
     def movie_details(self, ids: list[int]) -> list[Movie]:
-        return [movie_from_details(data, "BR") for data in self._parallel(self._details, ids)]
+        return [movie_from_details(data, "BR") for data in self._parallel(self._details_if_found, ids) if data]
 
     def recent_movies(self, provider: Provider, criteria: MovieCriteria, start: dt.date, end: dt.date) -> list[Movie]:
         if provider.key == "apple":

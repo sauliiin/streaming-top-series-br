@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file. The format foll
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Up to 50 horror and science fiction picks in `Recomendados`, based on the `horror` and
+  `science-fiction` lists. Every seven days at most 25 of them are replaced.
+
+### Changed
+
+- Lambda memory raised to 1,024 MB for the larger set of candidates.
+
 ## [0.2.0] - 2026-11-17
 
 ### Added

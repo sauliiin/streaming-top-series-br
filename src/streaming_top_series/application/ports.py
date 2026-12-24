@@ -42,6 +42,10 @@ class WatchHistory(Protocol):
 class RecommendationCatalog(Protocol):
     def movie_neighbours(self, tmdb_id: int) -> list[int]: ...
 
+    def related_movies(self, seeds: list[int], genres: frozenset[int], first_year: int) -> list[int]:
+        """Movies of any of the genres released from first_year on, the ones related to the most seeds first."""
+        ...
+
     def movie_details(self, ids: list[int]) -> list[Movie]: ...
 
 

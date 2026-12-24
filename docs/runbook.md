@@ -93,6 +93,18 @@ aws s3 cp s3://streaming-top-series-snapshots-<account>/snapshots/series/$(date 
 aws s3 cp s3://streaming-top-series-snapshots-<account>/snapshots/movies/$(date +%F).json - | jq '{status, added, removed}'
 ```
 
+### Renew the genre picks early
+
+The horror and science fiction picks are renewed every seven days, at most 25 titles at a time. To
+rebuild all of them on the next run, delete the stored set. This also clears the record of titles
+already suggested:
+
+```bash
+aws s3 rm s3://<site bucket>/data/genre-picks.json
+```
+
+The job stops without changing the list if `horror` or `science-fiction` is missing or empty in MDBList.
+
 ## 3. Alarms and troubleshooting
 
 | Alarm | Likely cause | Action |

@@ -25,7 +25,7 @@ resource "aws_lambda_function" "sync" {
   handler          = "streaming_top_series.entrypoints.lambda_handler.handler"
   filename         = data.archive_file.lambda.output_path
   source_code_hash = data.archive_file.lambda.output_base64sha256
-  memory_size      = 512
+  memory_size      = 1024
   timeout          = 600 # movies widen their window step by step; observed runtime is ~40 s
 
   reserved_concurrent_executions = var.reserved_concurrency

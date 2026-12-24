@@ -32,6 +32,20 @@ As listas podem ser usadas no Stremio, no Kodi, no Plex e em outras integraçõe
    no mesmo dia preservam a ordem quando a seleção é a mesma.
 6. Grava um snapshot diário em JSON no **S3**, como trilha de auditoria.
 
+## Recomendados
+
+O job `recommendations` (06:30) mantém a lista `Recomendados` com duas fontes: as linhas “Porque
+você assistiu” e até 50 sugestões de terror ou ficção científica. As sugestões são filmes
+relacionados aos títulos das listas [horror](https://mdblist.com/lists/mestreyodarossi/horror) e
+[science-fiction](https://mdblist.com/lists/mestreyodarossi/science-fiction). Ficam de fora os
+filmes que já estão nessas listas, os já assistidos e os anteriores a 2016. Também é preciso ter
+mais de 50 minutos e nota IMDb a partir de 5,5, com pelo menos 1.000 votos.
+
+As sugestões são renovadas a cada sete dias. Cada renovação troca no máximo 25 títulos, os que
+estão há mais tempo na lista, e dá preferência a filmes nunca sugeridos. Entre as
+renovações, o job diário reutiliza o conjunto salvo em `data/genre-picks.json` e retira o que foi
+assistido ou incluído em uma das listas. A ordem é embaralhada todos os dias.
+
 ## Reviews
 
 Com o `TRAKT_CLIENT_ID` configurado no servidor, o Streammy consulta os 40 comentários mais

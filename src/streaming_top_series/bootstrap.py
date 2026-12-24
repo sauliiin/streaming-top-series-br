@@ -15,6 +15,7 @@ from .application import (
     SiteStore,
     SnapshotStore,
 )
+from .application.genre_picks import GenrePicks
 from .application.recommendations import RecommendationsSyncService
 from .infrastructure.http_client import JsonHttpClient
 from .infrastructure.imdb_ratings import ImdbDatasetRatings
@@ -141,11 +142,18 @@ def build_services(
 
     common = {"today": today_in_brazil, "safety_min_selected": settings.safety_min_selected, "log": log}
     apple_releases = JustWatchAppleReleases(JsonHttpClient(JUSTWATCH_BASE_URL, observer=observe))
-    movies = TmdbMovieCatalog(tmdb_http, apple_releases=apple_releases)
+    movies = TmdbMovieCatalog(tmdb_http, apple_releases=apple_releases, workers=16)
     recommendations = None
     if mdblist_http and ratings:
+        movie_lists = list_repository("movies")
         recommendations = RecommendationsSyncService(
-            MdblistWatchHistory(mdblist_http), movies, ratings, list_repository("movies"), snapshots, **common
+            MdblistWatchHistory(mdblist_http),
+            movies,
+            ratings,
+            movie_lists,
+            snapshots,
+            genre_picks=GenrePicks(movie_lists, movies, ratings, site_store, today=today_in_brazil, log=log),
+            **common,
         )
     return Services(
         series=SeriesListSyncService(
