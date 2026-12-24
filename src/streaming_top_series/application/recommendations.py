@@ -30,6 +30,7 @@ def recommendation_ids(watched: list[tuple[str, int]], catalog: RecommendationCa
 
 class RecommendationsSyncService(ListSync):
     job = "recommendations"
+    shuffle = True
 
     def __init__(
         self,

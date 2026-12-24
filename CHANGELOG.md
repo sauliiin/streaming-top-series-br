@@ -15,6 +15,8 @@ All notable changes to this project are documented in this file. The format foll
 
 - `StreammyMovies` and `StreammySeries` rank every service by the date a title, or the newest season
   of a show, joined its catalog, read from JustWatch, instead of release and episode dates.
+- `StreammyMovies` and `StreammySeries` are ordered in MDBList by arrival date across all services,
+  instead of shuffled daily.
 - `StreammySeries` excludes documentaries.
 - Series and movies without an IMDb rating are rejected; the TMDB score is no longer a fallback.
 - The website no longer shows the selection criteria of the movie and series tabs.

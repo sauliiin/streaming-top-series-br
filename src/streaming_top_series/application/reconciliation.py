@@ -27,6 +27,7 @@ def reconcile_list(
     run_date: str,
     dry_run: bool,
     allow_removals: bool,
+    shuffle: bool,
     log: Logger,
     **log_context: Any,
 ) -> ReconcileResult:
@@ -49,10 +50,14 @@ def reconcile_list(
             lists.remove(ref, removed)
         log("list_synced", list=list_name, list_id=ref.id, add=added, remove=removed, **log_context)
 
-    ordered = sorted((current - diff.to_remove) | diff.to_add)
+    members = (current - diff.to_remove) | diff.to_add
+    # Titles kept only because removals are blocked go last.
+    ordered = [*dict.fromkeys(desired), *sorted(members - set(desired))]
     if not dry_run and len(ordered) > 1:
-        # A retry on the same day produces the same order for the same membership.
-        Random(f"{run_date}:{list_name}").shuffle(ordered)
+        if shuffle:
+            # A retry on the same day produces the same order for the same membership.
+            ordered.sort()
+            Random(f"{run_date}:{list_name}").shuffle(ordered)
         lists.reorder(ref, ordered)
         log("list_reordered", list=list_name, list_id=ref.id, items=len(ordered), **log_context)
     return ReconcileResult(ref=ref, added=added, removed=removed)

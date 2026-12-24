@@ -27,8 +27,8 @@ As listas podem ser usadas no Stremio, no Kodi, no Plex e em outras integraçõe
    - sem as franquias Chicago, Law & Order / Lei & Ordem e NCIS.
 4. Ordena os títulos pela data de entrada no catálogo.
    A nota desempata, e entram até 20 títulos por serviço.
-5. Sincroniza os títulos sem duplicatas no MDBList e embaralha a ordem a cada dia. Reexecuções
-   no mesmo dia preservam a ordem quando a seleção é a mesma.
+5. Sincroniza os títulos sem duplicatas no MDBList, com todos os serviços juntos e o que entrou
+   por último primeiro.
 6. Grava um snapshot diário em JSON no **S3**, como trilha de auditoria.
 
 ## Recomendados
@@ -43,7 +43,7 @@ mais de 50 minutos e nota IMDb a partir de 5,5, com pelo menos 1.000 votos.
 As sugestões são renovadas a cada sete dias. Cada renovação troca no máximo 25 títulos, os que
 estão há mais tempo na lista, e dá preferência a filmes nunca sugeridos. Entre as
 renovações, o job diário reutiliza o conjunto salvo em `data/genre-picks.json` e retira o que foi
-assistido ou incluído em uma das listas. A ordem é embaralhada todos os dias.
+assistido ou incluído em uma das listas. Só nesta lista a ordem é embaralhada todos os dias.
 
 ## Reviews
 

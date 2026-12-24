@@ -1,10 +1,7 @@
-import datetime as dt
 import unittest
 
-from streaming_top_series.application import SeriesListSyncService
-from streaming_top_series.domain import PROVIDERS, SelectionCriteria
+from streaming_top_series.domain import PROVIDERS
 from tests.support.fakes import (
-    TODAY,
     FakeCatalog,
     FakeRatings,
     InMemoryListRepository,
@@ -50,28 +47,21 @@ class SeriesListSyncServiceTest(unittest.TestCase):
         self.assertEqual(lists.items_of(LIST), {1})
         self.assertEqual([len(section.selected) for section in report.providers], [1, 1])
 
-    def test_static_order_changes_each_day_and_is_stable_on_a_retry(self):
-        now = TODAY
+    def test_list_mixes_providers_by_newest_arrival_then_score(self):
         lists = InMemoryListRepository()
-        catalog = FakeCatalog({"netflix": make_shows(range(1, 15))})
-        service = SeriesListSyncService(
-            catalog, lists, InMemorySnapshotStore(), today=lambda: now, criteria=SelectionCriteria()
+        catalog = FakeCatalog(
+            {
+                "netflix": [make_show(1, days_ago=1, vote=7), make_show(2, days_ago=5), make_show(3, days_ago=9)],
+                "hbo": [make_show(4, days_ago=1, vote=9), make_show(5, days_ago=6), make_show(3, days_ago=2)],
+            }
         )
-        service.run([NETFLIX])
-        first = lists.orders[LIST]
-        service.run([NETFLIX])
-        self.assertEqual(lists.orders[LIST], first)
+        service = series_service(catalog, lists, safety_min_selected=1)
+        service.run([NETFLIX, PROVIDERS["hbo"]])
+        self.assertEqual(lists.orders[LIST], [4, 1, 3, 2, 5])  # 3 takes its most recent arrival
 
-        now += dt.timedelta(days=1)
-        report = service.run([NETFLIX])
-        self.assertNotEqual(lists.orders[LIST], first)
-        self.assertCountEqual(lists.orders[LIST], first)
-        self.assertEqual((report.added, report.removed), ([], []))
-
-        now += dt.timedelta(days=1)
-        previous = lists.orders[LIST]
-        service.run([NETFLIX], dry_run=True)
-        self.assertEqual(lists.orders[LIST], previous)
+        catalog.failing = {"hbo"}
+        service.run([NETFLIX, PROVIDERS["hbo"]])
+        self.assertEqual(lists.orders[LIST], [1, 2, 3, 4, 5], "titles kept by the fail-safe go last")
 
     def test_second_run_is_idempotent(self):
         lists = InMemoryListRepository()

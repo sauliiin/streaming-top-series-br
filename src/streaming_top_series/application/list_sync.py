@@ -54,6 +54,7 @@ class ListSyncReport:
 
 class ListSync:
     job = "list"
+    shuffle = False  # False: the list follows the order of the desired ids
 
     def __init__(
         self,
@@ -87,6 +88,7 @@ class ListSync:
                 run_date=report.run_date,
                 dry_run=report.dry_run,
                 allow_removals=healthy,
+                shuffle=self.shuffle,
                 log=self._log,
                 job=self.job,
             )
@@ -110,19 +112,10 @@ class ConsolidatedListSync(ListSync):
         today = self._today()
         report = ListSyncReport(job=self.job, run_date=today.isoformat(), dry_run=dry_run, list_name=self._list_name)
 
-        desired: set[int] = set()
-        seen_imdb: set[str] = set()
         for provider in providers:
             entry = ProviderSelection(provider=provider.key)
             try:
                 self._select(provider, today, entry)
-                for row in entry.selected:
-                    imdb_id = row["imdb_id"]
-                    if imdb_id and imdb_id in seen_imdb:
-                        continue
-                    desired.add(row["tmdb_id"])
-                    if imdb_id:
-                        seen_imdb.add(imdb_id)
             except Exception as exc:  # noqa: BLE001 - failure isolation per provider
                 entry.status, entry.error = "error", f"{type(exc).__name__}: {exc}"
                 self._log("provider_failed", level="ERROR", job=self.job, provider=provider.key, error=entry.error)
@@ -131,4 +124,22 @@ class ConsolidatedListSync(ListSync):
         # Removals are only safe when every provider answered with a sane amount of titles;
         # otherwise an outage would evict that provider's titles from the shared list.
         healthy = not report.failed and all(len(p.selected) >= self._safety_min_selected for p in report.providers)
-        return self._finish(report, desired, healthy=healthy)
+        return self._finish(report, _latest_first(report.providers), healthy=healthy)
+
+
+def _latest_first(providers: Iterable[ProviderSelection]) -> list[int]:
+    """Every provider's titles in one sequence: newest arrival first, then best score, without duplicates."""
+
+    def recency(row: dict[str, Any]) -> tuple[str, float, int]:
+        date = row.get("catalog_date") or row.get("release_date") or row.get("episode_date") or ""
+        return date, row["score"] or 0, -row["tmdb_id"]
+
+    ids: dict[int, None] = {}
+    seen_imdb: set[str] = set()
+    for row in sorted((row for p in providers for row in p.selected), key=recency, reverse=True):
+        if row["imdb_id"] and row["imdb_id"] in seen_imdb:
+            continue
+        ids[row["tmdb_id"]] = None
+        if row["imdb_id"]:
+            seen_imdb.add(row["imdb_id"])
+    return list(ids)

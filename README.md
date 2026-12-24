@@ -51,7 +51,7 @@ For each provider the job:
 2. fetches each candidate's details, including its IMDb id;
 3. looks up the **IMDb rating** in the official dataset and discards titles without one;
 4. applies the selection rules below, ranks the candidates and keeps the top 20;
-5. syncs unique titles to MDBList and sets a shuffled order seeded by the date in Brasília;
+5. syncs unique titles to MDBList in a single sequence across services, latest arrival first;
 6. stores the ranking and the diff as a JSON snapshot in S3.
 
 ### Selection rules
@@ -77,7 +77,7 @@ anything in those lists or already watched, and are limited to releases from 201
 
 The picks are renewed every seven days. Each renewal replaces at most 25 titles, the ones listed
 the longest, starting with candidates never suggested before. Between renewals the daily job reuses the set stored in `data/genre-picks.json`, dropping titles that were
-watched or added to either list. Like the other lists, the order is reshuffled every day.
+watched or added to either list. Unlike the other lists, the order is reshuffled every day.
 
 ## Title details
 
