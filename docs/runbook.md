@@ -113,6 +113,7 @@ The job stops without changing the list if `horror` or `science-fiction` is miss
 | `*-sync-missed` | Schedule disabled, throttling, or the function was not deployed | Check the schedule state and Lambda throttles; invoke manually |
 | `*-sync-dlq` | Async retries exhausted | Inspect the DLQ message, fix the cause, re-run, then purge the queue |
 | `removals_skipped` (log warning) | The catalog returned fewer titles than `SAFETY_MIN_SELECTED`, or (movies) a provider failed | Usually upstream degradation; resolves on its own the next day. Confirm with a dry run |
+| `provider_failed` mentioning `POST /graphql` with status 429 | JustWatch is rate limiting the job | The list and the site keep the previous titles. Wait before running it again; repeated runs extend the block |
 | `provider_failed` mentioning `title.ratings` | IMDb dataset download failed | Transient: the job retries on the next schedule. Disable temporarily with `IMDB_RATINGS=false` (TMDB-only scores) |
 
 ## 4. Changing the selection criteria

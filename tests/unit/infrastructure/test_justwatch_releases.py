@@ -3,7 +3,7 @@ import unittest
 
 from streaming_top_series.application import SiteFeedPublisher
 from streaming_top_series.domain import PROVIDERS
-from streaming_top_series.infrastructure.justwatch_releases import MAX_TITLES, YEARS, JustWatchCatalog
+from streaming_top_series.infrastructure.justwatch_releases import MAX_CATALOG, JustWatchCatalog
 from streaming_top_series.infrastructure.tmdb_catalog import TmdbMovieCatalog, TmdbShowCatalog
 from tests.support.fakes import TODAY, FakeHttp, movie_service, series_service
 from tests.unit.application.test_site_feed import InMemorySiteStore
@@ -55,7 +55,7 @@ class JustWatchReleasesTest(unittest.TestCase):
         self.assertEqual((movie_item["year"], movie_item["date"], movie_item["label"]), (2002, "2026-11-16", "catalog"))
         self.assertEqual((show_item["date"], show_item["label"]), ("2026-11-15", "No catálogo"))
         self.assertEqual([call[1] for call in tmdb.calls], ["/movie/1", "/tv/3"])
-        self.assertEqual(len(justwatch.calls), 2 * len(YEARS))
+        self.assertEqual(len(justwatch.calls), 2)
 
     def test_full_catalog_is_cached_when_window_widens_and_future_offers_are_ignored(self):
         def catalog(payload):
@@ -70,21 +70,43 @@ class JustWatchReleasesTest(unittest.TestCase):
         yesterday = TODAY - dt.timedelta(days=1)
         self.assertEqual(releases.recent("apple", "movie", "BR", yesterday, TODAY), {1: yesterday, 2: yesterday})
         self.assertEqual(len(releases.recent("apple", "movie", "BR", TODAY - dt.timedelta(days=180), TODAY)), 3)
-        self.assertEqual(len(http.calls), 2 * len(YEARS))
+        self.assertEqual(len(http.calls), 2)
 
-    def test_splits_the_years_when_justwatch_would_truncate_the_catalog(self):
-        def catalog(payload):
+    def test_large_services_read_the_daily_timeline_only_as_far_back_as_needed(self):
+        def bucket(date, ids, cursor=None):
+            seasons = [{"node": {"show": {"content": {"externalIds": {"tmdbId": str(i)}}}}} for i in ids]
+            return {"key": {"date": date}, "node": page(seasons, cursor)}
+
+        def timeline(payload):
             variables = payload["variables"]
-            self.assertEqual(variables["packages"], ["nfx"])
-            low, high = variables["years"]["min"], variables["years"]["max"]
-            size = MAX_TITLES if (low, high) == (2017, 2019) else 1
-            return {"data": {"popularTitles": page([title(low * 10_000 + i, "2026-11-16") for i in range(size)])}}
+            self.assertEqual((variables["packages"], variables["type"]), (["nfx"], "SHOW_SEASON"))
+            if "date" in variables:  # the rest of a day with more arrivals than fit in its bucket
+                self.assertEqual((variables["date"], variables["after"]), ("2026-11-16", "day"))
+                return {"data": {"newTitles": page([bucket("", [3])["node"]["edges"][0]])}}
+            if variables["after"]:
+                return {
+                    "data": {"newTitleBuckets": page([bucket("2026-10-25", [1, 4]), bucket("2026-10-01", [5])], "x")}
+                }
+            days = [bucket("2027-01-01", [9]), bucket("2026-11-16", [1, 2], "day"), bucket("2026-11-02", [6])]
+            return {"data": {"newTitleBuckets": page(days, "older")}}
 
-        http = FakeHttp({("POST", "/graphql"): catalog})
-        dates = JustWatchCatalog(http).recent("netflix", "movie", "BR", TODAY - dt.timedelta(days=30), TODAY)
-        asked = [(c[2]["variables"]["years"]["min"], c[2]["variables"]["years"]["max"]) for c in http.calls]
-        self.assertCountEqual(asked, [*YEARS, (2017, 2018), (2019, 2019)])
-        self.assertEqual(len(dates), len(YEARS) + 1)
+        http = FakeHttp({("POST", "/graphql"): timeline})
+        catalog = JustWatchCatalog(http)
+        newest = dt.date(2026, 11, 16)
+        two_weeks = catalog.recent("netflix", "tv", "BR", TODAY - dt.timedelta(days=14), TODAY)
+        self.assertEqual(two_weeks, {1: newest, 2: newest, 3: newest})
+        self.assertEqual(len(http.calls), 2, "older days are not requested")
+        month = catalog.recent("netflix", "tv", "BR", TODAY - dt.timedelta(days=30), TODAY)
+        self.assertEqual(month, {**two_weeks, 6: dt.date(2026, 11, 2), 4: dt.date(2026, 10, 25)})
+        calls = len(http.calls)
+        catalog.recent("netflix", "tv", "BR", TODAY - dt.timedelta(days=20), TODAY)
+        self.assertEqual(len(http.calls), calls, "a narrower window reuses the cache")
+
+    def test_a_catalog_that_justwatch_would_truncate_is_an_error(self):
+        edges = [title(i, "2026-11-16") for i in range(MAX_CATALOG + 1)]
+        http = FakeHttp({("POST", "/graphql"): {"data": {"popularTitles": page(edges)}}})
+        with self.assertRaisesRegex(RuntimeError, "too large"):
+            JustWatchCatalog(http).recent("hbo", "tv", "BR", TODAY, TODAY)
 
     def test_fills_twenty_after_exclusions_including_older_arrivals(self):
         edges = [title(i, "2026-11-16") for i in range(20)] + [title(20, "2025-10-01"), title(21, "2025-09-01")]
@@ -97,4 +119,4 @@ class JustWatchReleasesTest(unittest.TestCase):
         rows = report.providers[0].selected
         self.assertEqual(len(rows), 20)
         self.assertEqual(rows[-1]["tmdb_id"], 20)
-        self.assertEqual(len(http.calls), len(YEARS))
+        self.assertEqual(len(http.calls), 1)

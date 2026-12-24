@@ -46,8 +46,8 @@ flowchart LR
 
 For each provider the job:
 
-1. reads the full subscription catalog in Brazil from JustWatch and keeps the titles that joined
-   it recently, whatever their release date;
+1. reads from JustWatch the titles that recently joined the service's subscription catalog in
+   Brazil, whatever their release date;
 2. fetches each candidate's details, including its IMDb id;
 3. looks up the **IMDb rating** in the official dataset and discards titles without one;
 4. applies the selection rules below, ranks the candidates and keeps the top 20;

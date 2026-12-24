@@ -16,8 +16,8 @@ As listas podem ser usadas no Stremio, no Kodi, no Plex e em outras integraçõe
 
 1. O **EventBridge Scheduler** dispara a Lambda às 06:00 para as séries e às 06:15 para os filmes
    (horário de Brasília).
-2. A Lambda lê no **JustWatch** o catálogo completo por assinatura de cada serviço e separa os
-   títulos que entraram há pouco. A data de lançamento não conta. Nas séries, uma temporada nova
+2. A Lambda lê no **JustWatch** os títulos que entraram há pouco no catálogo por assinatura de
+   cada serviço. A data de lançamento não conta. Nas séries, uma temporada nova
    conta como entrada. A janela começa em 14 dias para séries e 30 para filmes, e é ampliada até
    365 dias se não houver 20 títulos elegíveis. Para os filmes do Apple TV, chega a dois anos.
    Os detalhes de cada título vêm do **TMDB**.
