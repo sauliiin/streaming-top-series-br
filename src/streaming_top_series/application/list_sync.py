@@ -41,6 +41,7 @@ class ListSyncReport:
     providers: list[ProviderSelection] = field(default_factory=list)
     added: list[int] = field(default_factory=list)
     removed: list[int] = field(default_factory=list)
+    order: list[int] = field(default_factory=list)  # of the whole list, as sent to MDBList
     error: str | None = None
 
     @property
@@ -93,7 +94,7 @@ class ListSync:
                 job=self.job,
             )
             report.list_id, report.list_created, report.list_url = outcome.ref.id, outcome.ref.created, outcome.ref.url
-            report.added, report.removed = outcome.added, outcome.removed
+            report.added, report.removed, report.order = outcome.added, outcome.removed, outcome.order
         except Exception as exc:  # noqa: BLE001 - use-case boundary
             report.status, report.error = "error", f"{type(exc).__name__}: {exc}"
             self._log("list_sync_failed", level="ERROR", job=self.job, error=report.error)

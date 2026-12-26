@@ -77,4 +77,8 @@ class RecommendationsSyncService(ListSync):
                 }
             )
         self._log("selection_completed", job=self.job, candidates=len(ids), selected=len(selected))
-        return self._finish(report, selected, healthy=True)
+        report = self._finish(report, selected, healthy=True)
+        # The website shows the same daily shuffle as MDBList; the snapshot keeps the ranking.
+        position = {tmdb_id: index for index, tmdb_id in enumerate(report.order)}
+        entry.selected.sort(key=lambda row: position.get(row["tmdb_id"], len(position)))
+        return report

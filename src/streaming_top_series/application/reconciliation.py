@@ -17,6 +17,7 @@ class ReconcileResult:
     ref: ListRef
     added: list[int]
     removed: list[int]
+    order: list[int]
 
 
 def reconcile_list(
@@ -53,14 +54,14 @@ def reconcile_list(
     members = (current - diff.to_remove) | diff.to_add
     # Titles kept only because removals are blocked go last.
     ordered = [*dict.fromkeys(desired), *sorted(members - set(desired))]
+    if shuffle:
+        # A retry on the same day produces the same order for the same membership.
+        ordered.sort()
+        Random(f"{run_date}:{list_name}").shuffle(ordered)
     if not dry_run and len(ordered) > 1:
-        if shuffle:
-            # A retry on the same day produces the same order for the same membership.
-            ordered.sort()
-            Random(f"{run_date}:{list_name}").shuffle(ordered)
         lists.reorder(ref, ordered)
         log("list_reordered", list=list_name, list_id=ref.id, items=len(ordered), **log_context)
-    return ReconcileResult(ref=ref, added=added, removed=removed)
+    return ReconcileResult(ref=ref, added=added, removed=removed, order=ordered)
 
 
 def save_snapshot(snapshots: SnapshotStore, key: str, document: dict[str, Any], log: Logger) -> None:

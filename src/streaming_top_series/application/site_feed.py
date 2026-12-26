@@ -98,9 +98,7 @@ class SiteFeedPublisher:
         for p in report.providers:
             section: dict[str, Any] = {
                 "key": p.provider,
-                "name": "Filmes por nota IMDb"
-                if report.job == "recommendations"
-                else PROVIDERS[p.provider].display_name,
+                "name": "Seleção de hoje" if report.job == "recommendations" else PROVIDERS[p.provider].display_name,
                 "updated": report.run_date,
                 "stale": False,
                 "window_days": p.window_days,

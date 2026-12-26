@@ -69,6 +69,32 @@ class RecommendationsTest(unittest.TestCase):
         items = feed["providers"][0]["items"]
         self.assertEqual([(i["tmdb_id"], i["score_source"]) for i in items], [(5, "imdb"), (1, "imdb")])
 
+    def test_the_website_shows_the_daily_shuffle_of_the_list(self):
+        lists = InMemoryListRepository()
+        history, catalog = Mock(), Mock()
+        history.watched_titles.return_value = [("movie", 42)]
+        catalog.movie_neighbours.return_value = list(range(1, 21))
+        catalog.movie_details.return_value = [
+            Movie(i, str(i), imdb_id=f"tt{i}", primary_release_date=dt.date(2020, 1, 1)) for i in range(1, 21)
+        ]
+        ratings = FakeRatings({f"tt{i}": (9.9 - i / 10, 500) for i in range(1, 21)})
+        service = RecommendationsSyncService(
+            history, catalog, ratings, lists, InMemorySnapshotStore(), today=lambda: TODAY
+        )
+        store = Mock()
+        store.load.return_value = None
+        publisher = SiteFeedPublisher(store, now=lambda: dt.datetime.now(dt.UTC))
+
+        def site_order(dry_run):
+            feed = publisher.publish(service.run(dry_run=dry_run))
+            return [item["tmdb_id"] for item in feed["providers"][0]["items"]]
+
+        order = site_order(dry_run=False)
+        self.assertEqual(order, lists.orders["Recomendados"])
+        self.assertCountEqual(order, range(1, 21))
+        self.assertNotEqual(order, list(range(1, 21)))
+        self.assertEqual(site_order(dry_run=True), order)  # the smoke test publishes from a dry run
+
     def test_incomplete_history_stops_before_replacing_the_list(self):
         http = FakeHttp({("GET", "/sync/watched"): {"movies": [], "shows": [], "pagination": {"has_more": True}}})
         with self.assertRaisesRegex(ValueError, "Incomplete"):

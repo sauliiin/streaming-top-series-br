@@ -78,7 +78,8 @@ voters.
 
 The picks are renewed every seven days. Each renewal replaces at most 25 titles, the ones listed
 the longest, starting with candidates never suggested before. Between renewals the daily job reuses the set stored in `data/genre-picks.json`, dropping titles that were
-watched or added to either list. Unlike the other lists, the order is reshuffled every day.
+watched or added to either list. Unlike the other lists, the order is reshuffled every day,
+and the website shows the same order.
 
 ## Title details
 

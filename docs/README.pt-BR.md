@@ -44,7 +44,8 @@ votos.
 As sugestões são renovadas a cada sete dias. Cada renovação troca no máximo 25 títulos, os que
 estão há mais tempo na lista, e dá preferência a filmes nunca sugeridos. Entre as
 renovações, o job diário reutiliza o conjunto salvo em `data/genre-picks.json` e retira o que foi
-assistido ou incluído em uma das listas. Só nesta lista a ordem é embaralhada todos os dias.
+assistido ou incluído em uma das listas. Só nesta lista a ordem é embaralhada todos os dias, e o site
+mostra a mesma ordem.
 
 ## Reviews
 
