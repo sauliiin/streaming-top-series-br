@@ -22,15 +22,24 @@ MAX_PICKS = 50
 MAX_SWAPS = 25  # titles a renewal may replace; the rest stay for another round
 REFRESH_DAYS = 7
 MIN_SCORE = 5.5  # IMDb only
-MIN_VOTES = 1000  # a handful of votes puts obscure titles at the top
+MIN_VOTES = 100  # a handful of votes puts obscure titles at the top
 MIN_RUNTIME = 50  # exclusive, in minutes: no shorts
 POOL_SIZE = 1000  # bounds the detail requests; two lists of ~350 titles yield ~750 candidates
 STATE = "genre-picks.json"
 
 
+def _is_superhero(movie: Movie) -> bool:
+    # Neither signal is complete: Sony's Spider-Man lacks the studio, Black Widow lacks the keyword.
+    studios = movie.details.studios if movie.details else ()
+    return any("superhero" in keyword for keyword in movie.keywords) or any(
+        studio == "DC" or studio.startswith(("DC ", "Marvel")) for studio in studios
+    )
+
+
 def _is_pick(movie: Movie) -> bool:
     runtime = movie.details.runtime if movie.details else None
-    return (movie.imdb_rating or 0) >= MIN_SCORE and movie.imdb_votes >= MIN_VOTES and (runtime or 0) > MIN_RUNTIME
+    good = (movie.imdb_rating or 0) >= MIN_SCORE and movie.imdb_votes >= MIN_VOTES and (runtime or 0) > MIN_RUNTIME
+    return good and not _is_superhero(movie)
 
 
 class GenrePicks:

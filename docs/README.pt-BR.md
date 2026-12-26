@@ -37,8 +37,9 @@ O job `recommendations` (06:30) mantém a lista `Recomendados` com duas fontes: 
 você assistiu” e até 50 sugestões de terror ou ficção científica. As sugestões são filmes
 relacionados aos títulos das listas [horror](https://mdblist.com/lists/mestreyodarossi/horror) e
 [science-fiction](https://mdblist.com/lists/mestreyodarossi/science-fiction). Ficam de fora os
-filmes que já estão nessas listas, os já assistidos e os anteriores a 2016. Também é preciso ter
-mais de 50 minutos e nota IMDb a partir de 5,5, com pelo menos 1.000 votos.
+filmes que já estão nessas listas, os já assistidos, os anteriores a 2016, os de até 50 minutos e
+os de super-herói. A nota IMDb mínima é 5,5, com pelo menos 100
+votos.
 
 As sugestões são renovadas a cada sete dias. Cada renovação troca no máximo 25 títulos, os que
 estão há mais tempo na lista, e dá preferência a filmes nunca sugeridos. Entre as

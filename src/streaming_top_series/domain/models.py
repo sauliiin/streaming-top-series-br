@@ -128,6 +128,7 @@ class Movie:
     imdb_votes: int = 0
     catalog_date: dt.date | None = None
     details: TitleDetails | None = None
+    keywords: frozenset[str] = frozenset()  # TMDB keywords, lower case
 
     @property
     def rating(self) -> Rating | None:

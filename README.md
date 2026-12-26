@@ -72,8 +72,9 @@ The `recommendations` job (06:30) maintains the `Recomendados` list from two sou
 você assistiu" rows and up to 50 horror or science fiction picks. The picks are movies related to
 the titles in the [horror](https://mdblist.com/lists/mestreyodarossi/horror) and
 [science-fiction](https://mdblist.com/lists/mestreyodarossi/science-fiction) lists. They exclude
-anything in those lists or already watched, and are limited to releases from 2016 on, longer than
-50 minutes, and rated 5.5 or higher on IMDb by at least 1,000 voters.
+anything in those lists or already watched, superhero movies, and anything released before 2016 or
+up to 50 minutes long. They need an IMDb rating of 5.5 or higher from at least 100
+voters.
 
 The picks are renewed every seven days. Each renewal replaces at most 25 titles, the ones listed
 the longest, starting with candidates never suggested before. Between renewals the daily job reuses the set stored in `data/genre-picks.json`, dropping titles that were

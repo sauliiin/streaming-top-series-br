@@ -85,6 +85,9 @@ def movie_from_details(data: dict[str, Any], region: str) -> Movie:
         details=_title_details(
             data, next((r["certification"] for r in regional_releases if r.get("certification")), None)
         ),
+        keywords=frozenset(
+            k["name"].lower() for k in (data.get("keywords") or {}).get("keywords") or [] if k.get("name")
+        ),
     )
 
 
@@ -279,4 +282,4 @@ class TmdbMovieCatalog(_TmdbBase):
         ]
 
     def _details(self, tmdb_id: int) -> Any:
-        return self._cached_get(f"/movie/{tmdb_id}", "release_dates,credits")
+        return self._cached_get(f"/movie/{tmdb_id}", "release_dates,credits,keywords")

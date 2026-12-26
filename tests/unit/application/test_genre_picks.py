@@ -3,7 +3,6 @@ import unittest
 
 from streaming_top_series.application.genre_picks import MAX_PICKS, STATE, GenrePicks
 from streaming_top_series.application.recommendations import RecommendationsSyncService
-from streaming_top_series.domain import Movie
 from streaming_top_series.infrastructure.tmdb_catalog import movie_from_details
 from tests.support.fakes import TODAY, FakeRatings, InMemoryListRepository, InMemorySnapshotStore
 
@@ -12,7 +11,7 @@ class FakeCatalog:
     def __init__(self, related, years=None):
         self.related = list(related)
         self.years = years or {}
-        self.runtimes = {}
+        self.overrides = {}
         self.seeds = []
 
     def related_movies(self, seeds, genres, first_year):
@@ -24,12 +23,17 @@ class FakeCatalog:
 
     def movie_details(self, ids):
         return [
-            Movie(
-                i,
-                str(i),
-                imdb_id=f"tt{i}",
-                primary_release_date=dt.date(self.years.get(i, 2020), 1, 1),
-                details=movie_from_details({"id": i, "runtime": self.runtimes.get(i, 90)}, "BR").details,
+            movie_from_details(
+                {
+                    "id": i,
+                    "title": str(i),
+                    "imdb_id": f"tt{i}",
+                    "release_date": f"{self.years.get(i, 2020)}-01-01",
+                    "runtime": 90,
+                    "genres": [{"id": 878}],
+                    **self.overrides.get(i, {}),
+                },
+                "BR",
             )
             for i in ids
         ]
@@ -61,15 +65,24 @@ class GenrePicksTest(unittest.TestCase):
     def current(self, watched=(), listed=(), dry_run=False):
         return self.picks.current(watched, listed, dry_run=dry_run)
 
-    def test_excludes_listed_watched_old_poorly_rated_obscure_and_short_titles(self):
+    def test_excludes_listed_watched_old_poorly_rated_and_short_titles(self):
         self.catalog.years[6] = 2015
-        self.ratings.ratings["tt7"] = (5.4, 5000)
-        self.ratings.ratings["tt8"] = (9.0, 999)
-        self.catalog.runtimes.update({9: 50, 10: None, 11: 51})
-        self.ratings.ratings["tt12"] = (5.5, 1000)
+        self.ratings.ratings.update({"tt7": (5.4, 5000), "tt10": (9.0, 99), "tt11": (5.5, 100)})
+        self.catalog.overrides.update({8: {"runtime": 50}, 9: {"runtime": None}, 11: {"runtime": 51}})
         picks = self.current(watched={4}, listed={5})
         self.assertEqual(self.catalog.seeds, [[1, 2, 3]])
         self.assertEqual(picks, list(range(11, 11 + MAX_PICKS)))
+
+    def test_excludes_superheroes_by_keyword_or_studio(self):
+        self.catalog.overrides.update(
+            {
+                4: {"keywords": {"keywords": [{"id": 9715, "name": "Superhero"}]}},
+                5: {"production_companies": [{"name": "Marvel Studios"}]},
+                6: {"production_companies": [{"name": "DC"}]},
+                7: {"keywords": {"keywords": [{"id": 1, "name": "supernatural"}]}},
+            }
+        )
+        self.assertEqual(self.current()[0], 7)
 
     def test_renews_weekly_replacing_at_most_25_of_the_oldest_titles(self):
         first = self.current()
